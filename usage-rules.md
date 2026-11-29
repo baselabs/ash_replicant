@@ -265,7 +265,7 @@ AshReplicant.start_link(
   for resources declaring `snapshot_provenance true` (ADR-0017); incremental
   activation requires every mapped resource to opt in.
 - `:streaming`, `:max_inflight_lag`, `:max_command_retries`, and `:failover` —
-  passed through unchanged to Replicant 1.x.
+  passed through unchanged to Replicant.
 - `:decoder` and `:replication_sets` — select `:pgoutput` (the default)
   or `:pglogical`. The latter requires replication set names. An unsupported
   decoder or missing or malformed table-set option returns
@@ -1009,7 +1009,7 @@ Rules for reading it:
   disagree on the decoder or its table set (a decoder switch re-targets the
   source wholesale), distinct from `:publication_contract_incompatible`
   (publication-shape drift); and `{:misconfigured,
-  :source_release_unsupported}` — the source runs PostgreSQL below 15.
+  :source_release_unsupported}` — the source runs a PostgreSQL release outside 15–19.
   Activation and doctor check the release before querying decoder catalogs.
 - **A deliberate stop is `:not_started`.** The tombstone distinguishes it on
   the lifecycle surface (`AshReplicant.Status.derive/2` returns
@@ -1255,7 +1255,9 @@ atomic checkpoint. Host policies are not re-gated.
 Never add multitenancy or classification logic to `replicant`. The split is the
 reason they are separate libraries.
 
-AshReplicant admits pgoutput and pglogical through `AshReplicant.SourceSet`.
+AshReplicant requires Replicant `>= 2.1.0 and < 3.0.0-0`. Replicant's
+`Replicant.supported_server_version?/1` determines source release admission
+for pgoutput and pglogical.
 The census, checkpoint manifest, doctor, and continuous invariant checks
 use the publication or replication set selected at activation. A change of
 decoder or replication set is incompatible with an existing checkpoint

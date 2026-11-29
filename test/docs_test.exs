@@ -270,6 +270,9 @@ defmodule AshReplicant.DocsTest do
       assert readme =~ reason
     end
 
+    assert readme =~ "Activation and doctor refuse unsupported sources"
+    assert usage =~ "the source runs a PostgreSQL release outside 15–19"
+
     # The exit-code contract is what a monitoring caller branches on.
     for code <- ["`0`", "`1`", "`2`", "`3`"] do
       assert readme =~ code

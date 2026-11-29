@@ -692,7 +692,7 @@ defmodule AshReplicant.Coverage do
 
   @doc """
   Read `server_version_num` before querying the identity or decoder
-  catalogs so a below-floor source returns `:source_release_unsupported`.
+  catalogs so an unsupported source returns `:source_release_unsupported`.
   """
   @spec sql_release_probe() :: String.t()
   def sql_release_probe do
@@ -701,7 +701,7 @@ defmodule AshReplicant.Coverage do
 
   @doc """
   Read the source version and verify the system-and-database pair after
-  the release has passed the floor check.
+  the release has passed the support check.
   """
   @spec sql_identity_probe() :: String.t()
   def sql_identity_probe do
@@ -871,7 +871,7 @@ defmodule AshReplicant.Coverage do
   # the configured replication sets and reads their explicit table census.
   defp collect_census(conn, %SourceSet{} = source_set) do
     with {:ok, %{rows: [[version]]}} <- query(conn, sql_release_probe()),
-         :ok <- release_floor_gate(version),
+         :ok <- supported_release_gate(version),
          {:ok, %{rows: [[^version, system_identifier, database]]}} <-
            query(conn, sql_identity_probe()),
          {:ok, table_rows} <- census_table_rows(conn, SourceSet.census_member(source_set)) do
@@ -902,11 +902,12 @@ defmodule AshReplicant.Coverage do
     end
   end
 
-  # The floor verdict arrives as an %Error{} so the preflight/reconnect
-  # `with` chains treat it as the RULE verdict it is — a bare tuple would
-  # fall into the unreachable/deferred class the gate exists to replace.
-  defp release_floor_gate(version) do
-    case SourceSet.check_release_floor(version) do
+  # Preflight and reconnect preserve %Error{} as a rule verdict. A bare
+  # atom would fall into the unreachable/deferred class.
+  @doc false
+  @spec supported_release_gate(term()) :: :ok | {:error, Error.t()}
+  def supported_release_gate(version) do
+    case SourceSet.check_supported_release(version) do
       :ok ->
         :ok
 

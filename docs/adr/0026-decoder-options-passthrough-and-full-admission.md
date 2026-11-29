@@ -10,10 +10,10 @@ with Replicant's ADR-0009 decoder surface). Partly superseded by
 [ADR-0027](0027-postgresql-server-support.md) for source support and qualification.
 
 > **2.0 amendment (2026-11-27).** The active decoder choices are pgoutput
-> and pglogical. Both require PostgreSQL 15 or newer and are qualified on
-> 15–19. The adapter rejects the removed decoder and its three options at
-> configuration admission. The slot probe reads the retention columns
-> directly on supported sources. Supported checkpoint manifest encodings
+> and pglogical. Both are qualified on PostgreSQL 15–19. ADR-0027 records
+> the current source release check. The adapter rejects the removed decoder
+> and its three options at configuration admission. The slot probe reads the
+> retention columns directly on supported sources. Supported checkpoint manifest encodings
 > stay byte-identical. A stored contract naming the removed decoder fails
 > closed. The original 1.x decision follows as historical context.
 

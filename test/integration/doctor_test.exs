@@ -96,8 +96,7 @@ defmodule AshReplicant.Integration.DoctorTest do
     test "the identity probe, census, role, privileges, and slot come back" do
       assert {:ok, probed} = Probe.gather(Marquee.conn(), pgoutput_set(), @slot)
 
-      assert is_integer(probed.release)
-      assert probed.release >= 150_000
+      assert Replicant.supported_server_version?(probed.release)
       assert probed.identity.system_identifier == Marquee.source_identity()[:system_identifier]
       assert is_binary(probed.identity.database)
       assert is_boolean(probed.role.superuser?)
@@ -119,8 +118,8 @@ defmodule AshReplicant.Integration.DoctorTest do
 
       check = Doctor.check_source_release(probed.release, :pgoutput)
 
-      assert check.status in [:pass, :warn]
-      refute check.reason == :source_release_unsupported
+      assert check.status == :pass
+      assert check.reason == :ok
     end
 
     test "the live replica identity is judged by the same rule activation uses" do

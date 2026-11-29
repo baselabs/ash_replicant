@@ -176,6 +176,16 @@ defmodule AshReplicant.DoctorProbeTest do
     end
   end
 
+  test "the probe rejects unsupported releases before proceeding to catalog reads" do
+    for version <- [149_999, 200_000] do
+      assert {:error, {:unsupported_release, ^version}} = Probe.guard_supported_release(version)
+    end
+
+    for version <- [150_000, 199_999] do
+      assert :ok = Probe.guard_supported_release(version)
+    end
+  end
+
   describe "statement-fault classification" do
     test "an established connection's permission error is not unreachable" do
       error = %Postgrex.Error{postgres: %{code: :insufficient_privilege}}

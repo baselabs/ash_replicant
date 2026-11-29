@@ -7,9 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-11-29
+
 ### Added
 
 - Run covering tests on work-branch pushes against the pinned PostgreSQL engine.
+
+### Changed
+
+- Require Replicant `>= 2.1.0 and < 3.0.0-0`. All three dependency locks use 2.1.0.
+
+### Fixed
+
+- Use Replicant's PostgreSQL support check for activation, reconnect, preflight, and
+  doctor. Sources outside PostgreSQL 15–19 fail with `:source_release_unsupported`
+  before the adapter queries identity or decoder catalogs or provisions a slot.
 
 ## [2.0.0] - 2026-11-28
 
@@ -2015,7 +2027,8 @@ sensitive-column verification.
   `usage-rules.md`, `CONTRIBUTING.md`, `LICENSE`, `NOTICE`; tracked charter at
   `docs/CHARTER.md`.
 
-[Unreleased]: https://github.com/baselabs/ash_replicant/compare/baselabs_ash_replicant-v2.0.0...HEAD
+[Unreleased]: https://github.com/baselabs/ash_replicant/compare/baselabs_ash_replicant-v2.1.0...HEAD
+[2.1.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v2.1.0
 [2.0.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v2.0.0
 [1.7.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v1.7.0
 [1.6.5]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v1.6.5

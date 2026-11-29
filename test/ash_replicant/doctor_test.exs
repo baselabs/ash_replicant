@@ -14,7 +14,7 @@ defmodule AshReplicant.DoctorTest do
   alias AshReplicant.Doctor.{Check, Report}
   alias AshReplicant.Error
 
-  @compatible_versions %{replicant: "2.0.0", ash: "3.38.1", db_connection: "2.10.3"}
+  @compatible_versions %{replicant: "2.1.0", ash: "3.38.1", db_connection: "2.10.3"}
 
   defp pass(name), do: %Check{name: name, domain: :source, status: :pass, reason: :ok}
   defp warn(name), do: %Check{name: name, domain: :source, status: :warn, reason: :something}
@@ -490,7 +490,7 @@ defmodule AshReplicant.DoctorTest do
 
   describe "dependency and source version checks" do
     test "a Replicant release below the supported floor fails" do
-      check = Doctor.check_dependency_requirements(%{@compatible_versions | replicant: "1.6.0"})
+      check = Doctor.check_dependency_requirements(%{@compatible_versions | replicant: "2.0.0"})
 
       assert check.status == :fail
       assert check.reason == :dependency_version_mismatch
@@ -528,8 +528,10 @@ defmodule AshReplicant.DoctorTest do
       assert check.status == :pass
     end
 
-    test "text source versions below PostgreSQL 15 fail for both supported decoders" do
-      for decoder <- [:pgoutput, :pglogical], version <- ["90624", "120004", "149999"] do
+    test "unsupported source releases fail for both supported decoders" do
+      versions = [149_999, "149999", 200_000, "200000"]
+
+      for decoder <- [:pgoutput, :pglogical], version <- versions do
         check = Doctor.check_source_release(version, decoder)
 
         assert check.status == :fail
@@ -537,25 +539,17 @@ defmodule AshReplicant.DoctorTest do
       end
     end
 
-    test "PostgreSQL 15 through 19 pass for both supported decoders" do
-      for decoder <- [:pgoutput, :pglogical], major <- 15..19 do
-        version = Integer.to_string(major * 10_000)
+    test "the supported source release boundaries pass for both decoders" do
+      versions = [150_000, "150000", 199_999, "199999"]
+
+      for decoder <- [:pgoutput, :pglogical], version <- versions do
         assert Doctor.check_source_release(version, decoder).status == :pass
-      end
-    end
-
-    test "the first untested source major warns" do
-      for decoder <- [:pgoutput, :pglogical] do
-        check = Doctor.check_source_release("200000", decoder)
-
-        assert check.status == :warn
-        assert check.reason == :source_release_untested
       end
     end
 
     test "the two version axes never share a reason" do
       dependency =
-        Doctor.check_dependency_requirements(%{@compatible_versions | replicant: "1.6.0"})
+        Doctor.check_dependency_requirements(%{@compatible_versions | replicant: "2.0.0"})
 
       source = Doctor.check_source_release("149999", :pgoutput)
 

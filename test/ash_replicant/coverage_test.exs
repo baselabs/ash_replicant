@@ -46,6 +46,17 @@ defmodule AshReplicant.CoverageTest do
     Enum.into(overrides, base)
   end
 
+  test "the census admission gate refuses unsupported releases as configuration errors" do
+    for version <- [149_999, 200_000] do
+      assert {:error, %AshReplicant.Error{reason: :source_release_unsupported}} =
+               Coverage.supported_release_gate(version)
+    end
+
+    for version <- [150_000, 199_999] do
+      assert :ok = Coverage.supported_release_gate(version)
+    end
+  end
+
   describe "census connection admission — a database-less opts list never starts a pool" do
     import ExUnit.CaptureLog
 

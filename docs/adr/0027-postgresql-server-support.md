@@ -25,6 +25,13 @@ below 15 and `decoder: :wal2json` along with its options `tables:`,
 doctor enforce the same floor before querying the source catalogs. Doctor
 warns on PostgreSQL 20 and newer.
 
+**2.1 amendment (2026-11-29).** Activation, reconnect, preflight, and doctor
+use `Replicant.supported_server_version?/1`. Both supported decoders refuse
+sources outside PostgreSQL 15–19 with `:source_release_unsupported` before
+querying identity or decoder catalogs. Activation returns the refusal before
+starting transport or provisioning a slot. Doctor reports a failed source
+release check and skips the remaining source catalog checks.
+
 ## Qualification
 
 The full compatibility suite retains its PostgreSQL 15, 16, and 17 upstream

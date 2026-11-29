@@ -195,12 +195,12 @@ if [[ "$replicant_major_exit" -eq 0 ]] || [[ "$replicant_major_output" != *"must
 fi
 
 set +e
-replicant_old_output="$(ASH_REPLICANT_REPLICANT_VERSION='1.6.0' mix run --no-start --no-compile --no-deps-check -e ':ok' 2>&1)"
+replicant_old_output="$(ASH_REPLICANT_REPLICANT_VERSION='2.0.0' mix run --no-start --no-compile --no-deps-check -e ':ok' 2>&1)"
 replicant_old_exit=$?
 set -e
 
 if [[ "$replicant_old_exit" -eq 0 ]] || [[ "$replicant_old_output" != *"must be a semantic version matching"* ]] || [[ "$replicant_old_output" == *"because mix.lock"* ]]; then
-  echo "Replicant legacy guard did not reject before dependency resolution" >&2
+  echo "Replicant floor guard did not reject before dependency resolution" >&2
   exit 1
 fi
 

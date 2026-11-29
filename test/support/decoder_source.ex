@@ -44,7 +44,7 @@ defmodule AshReplicant.Test.DecoderSource do
   def release! do
     [[release]] = query!("SELECT current_setting('server_version_num')::int").rows
     PG.assert_major!(release, "EXPECTED_PG_SOURCE_MAJOR")
-    :ok = AshReplicant.SourceSet.check_release_floor(release)
+    :ok = AshReplicant.SourceSet.check_supported_release(release)
     release
   end
 

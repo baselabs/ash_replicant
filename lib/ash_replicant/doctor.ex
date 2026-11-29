@@ -68,8 +68,6 @@ defmodule AshReplicant.Doctor do
     db_connection: @db_connection_requirement
   ]
 
-  @source_release_ceiling 200_000
-
   @expected_plugin "pgoutput"
 
   # The ONLY reasons whose `%Error{}.shape` may reach operator output: every
@@ -136,7 +134,7 @@ defmodule AshReplicant.Doctor do
   (or `:replication_sets` with `decoder: :pglogical`),
   `:source_identity`, and the forwarded Replicant decoder options — so an
   operator diagnoses with the configuration the pipeline actually runs,
-  never a hand-copied second one. The decoder-scoped census, release floor,
+  never a hand-copied second one. The decoder-scoped census, release,
   plugin-presence, and privilege checks use the same source contract as
   activation (ADR-0026 and ADR-0027).
 
@@ -302,7 +300,7 @@ defmodule AshReplicant.Doctor do
       {:ok, probed} ->
         [check_source_reachable(:ok) | judged_source_checks(plan, contract, probed, durable)]
 
-      {:error, {:below_floor, release}} ->
+      {:error, {:unsupported_release, release}} ->
         # The version query succeeded. Report the release refusal before
         # the remaining source checks can query any catalogs.
         [
@@ -589,8 +587,8 @@ defmodule AshReplicant.Doctor do
     do: fail(:source_reachable, :source, :source_unreachable)
 
   @doc """
-  The source PostgreSQL version. Releases below 15 fail; PostgreSQL 20
-  and newer produce an advisory warning. Activation uses the same floor.
+  The source PostgreSQL version. Activation and diagnosis both fail a
+  known release that Replicant does not support.
   """
   @spec check_source_release(integer() | String.t() | nil, :pgoutput | :pglogical) :: Check.t()
   def check_source_release(version, decoder) when is_binary(version) do
@@ -601,12 +599,9 @@ defmodule AshReplicant.Doctor do
   end
 
   def check_source_release(version, _decoder) when is_integer(version) do
-    case SourceSet.check_release_floor(version) do
+    case SourceSet.check_supported_release(version) do
       {:error, :source_release_unsupported} ->
         fail(:source_release, :source, :source_release_unsupported)
-
-      :ok when version >= @source_release_ceiling ->
-        warn(:source_release, :source, :source_release_untested)
 
       :ok ->
         pass(:source_release, :source, :ok)

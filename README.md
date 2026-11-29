@@ -14,7 +14,7 @@ not re-gated. It executes through the
 [`replicant`](https://github.com/baselabs/replicant) client (the transport — the
 "`postgrex` of CDC").
 
-> **Status: v2.0.0 — stable public API (ADR-0023).** Effect-once mirroring with fail-closed
+> **Status: v2.1.0 — stable public API (ADR-0023).** Effect-once mirroring with fail-closed
 > multitenancy (compile-time verified), SCD2 history mirroring, and AshCloak integration.
 > Working rules are in
 > [`AGENTS.md`](https://github.com/baselabs/ash_replicant/blob/main/AGENTS.md) — read it
@@ -73,7 +73,7 @@ Add `ash_replicant` to your dependencies in `mix.exs`:
 
 ```elixir
 # mix.exs
-{:ash_replicant, "~> 2.0.0"}
+{:ash_replicant, "~> 2.1.0"}
 ```
 
 It pulls in [`replicant`](https://github.com/baselabs/replicant) (the CDC transport)
@@ -81,13 +81,13 @@ as a transitive dependency.
 
 ### Supported foundation
 
-The 2.0.0 release uses this foundation:
+The 2.1.0 release uses this foundation:
 
 - Elixir 1.20.3 on Erlang/OTP 29;
 - Ash `>= 3.38.1 and < 4.0.0-0` (current lock 3.38.1);
 - AshPostgres `~> 2.13` (current lock 2.15.2 with AshSql 0.8.8; qualification tests the reviewed compatibility lock);
 - Spark `~> 2.7.0` (effective floor 2.7.6 through Ash; current lock 2.7.9);
-- Replicant `>= 2.0.0 and < 3.0.0-0` (current lock 2.0.0);
+- Replicant `>= 2.1.0 and < 3.0.0-0` (current lock 2.1.0);
 - Postgrex `~> 0.23` (current lock 0.23.0);
 - DBConnection `>= 2.10.3 and < 3.0.0-0` (current lock 2.10.3).
 - Use `publication:` for the default pgoutput decoder or
@@ -101,8 +101,8 @@ The 2.0.0 release uses this foundation:
   pglogical 2.4.8. Sources follow PGDG's supported majors.
 - **AshPostgres destination PostgreSQL 16–18.** The decoder-source lanes use
   the PostgreSQL 18 platform engine as their destination.
-- Activation refuses sources below PostgreSQL 15. Doctor reports the
-  refusal and warns on PostgreSQL 20 or newer.
+- Activation and doctor refuse unsupported sources with
+  `:source_release_unsupported`. Both use Replicant's PostgreSQL support check.
   [PostgreSQL support and migration](https://github.com/baselabs/ash_replicant/blob/main/docs/adr/0027-postgresql-server-support.md).
 
 The Ash floor excludes `EEF-CVE-2026-94201` (atom-table exhaustion, fixed
@@ -666,7 +666,7 @@ single "failed" bucket:
 | Replica identity | `source_replica_identity`, judged independently of the rest of coverage |
 | Retention horizon | `retention_extended` → `retention_at_risk` → `retention_lost` |
 | Contract drift | `contract_drift` reports the classifier's own reason (`publication`, `relation_removed`, `stored_contract_invalid`, …) |
-| Version mismatch | `dependency_version_mismatch`, `dependency_missing`, `source_release_unsupported`, `source_release_untested` |
+| Version mismatch | `dependency_version_mismatch`, `dependency_missing`, `source_release_unsupported` |
 
 Reasons come from a closed vocabulary, and no connection option, publication
 name, source identity, slot name, watermark, or row value ever appears. A leg

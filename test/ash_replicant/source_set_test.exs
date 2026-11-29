@@ -62,11 +62,14 @@ defmodule AshReplicant.SourceSetTest do
     assert SourceSet.table_set_keys() == %{pgoutput: :publication, pglogical: :replication_sets}
   end
 
-  test "the source floor is enforced at PostgreSQL 15" do
-    assert {:error, :source_release_unsupported} = SourceSet.check_release_floor(149_999)
-    assert :ok = SourceSet.check_release_floor(150_000)
-    assert :ok = SourceSet.check_release_floor(190_000)
-    assert :ok = SourceSet.check_release_floor(200_000)
+  test "source release admission matches Replicant at both boundaries" do
+    for version <- [149_999, 200_000, "150000", nil] do
+      assert {:error, :source_release_unsupported} = SourceSet.check_supported_release(version)
+    end
+
+    for version <- [150_000, 199_999] do
+      assert :ok = SourceSet.check_supported_release(version)
+    end
   end
 
   describe "the pipeline's required-key table derives from the home" do

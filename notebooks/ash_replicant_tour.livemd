@@ -3,7 +3,7 @@
 ```elixir
 Mix.install([
   # This notebook lives in `notebooks/`, so `..` is the repo root. Swap for
-  # `{:ash_replicant, "~> 2.0.0"}` to use the Hex package once it is published.
+  # `{:ash_replicant, "~> 2.1.0"}` to use the Hex package once it is published.
   {:ash_replicant, path: Path.join(__DIR__, "..")},
   {:kino, "~> 0.14"}
 ])
@@ -71,7 +71,7 @@ tangible and §11–§14 cover the later ones:
 
 ```elixir
 AshReplicant.version()
-# => "2.0.0"
+# => "2.1.0"
 ```
 
 ## 3 · The value-free boundary (rule 4)
@@ -608,9 +608,9 @@ declares `snapshot_provenance true`; activation otherwise fails closed with
 Use `publication:` for the default pgoutput decoder or `replication_sets:`
 with `decoder: :pglogical`. The adapter uses that table set for coverage,
 checkpoint binding, and doctor checks. Both decoders support PostgreSQL
-15–19. Activation refuses an earlier release with
-`:source_release_unsupported` before transport starts. Doctor warns on
-PostgreSQL 20 and newer (ADR-0026 and ADR-0027).
+15–19. Activation and doctor refuse unsupported source releases with
+`:source_release_unsupported` (ADR-0027). Activation checks the release
+before starting transport.
 
 Stop it (idempotent; clears the cached index) with
 `AshReplicant.stop_supervised("shop_orders")`.

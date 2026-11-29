@@ -1,6 +1,6 @@
 defmodule AshReplicant.SourceSet do
   @moduledoc """
-  The decoder-scoped source table set (Replicant 1.4 / ADR-0026): the ONE
+  The decoder-scoped source table set (ADR-0026 and ADR-0027): the ONE
   admission home deciding which table-set key names the source's published
   tables for the adapter's census, contract manifest, and doctor.
 
@@ -10,13 +10,12 @@ defmodule AshReplicant.SourceSet do
   builders validate identifiers. Replicant validates decoder capabilities
   and cross-decoder options among the supported decoders.
 
-  The same source release floor applies to both decoders. Activation and
-  doctor check it before querying any decoder-specific catalogs.
+  Activation and doctor check Replicant's supported source releases before
+  querying any decoder-specific catalogs.
   """
 
   @table_set_keys %{pgoutput: :publication, pglogical: :replication_sets}
   @decoders Map.keys(@table_set_keys)
-  @release_floor 150_000
   @removed_options [:tables, :allow_keyless_tables, :schema_check_interval]
 
   defstruct decoder: :pgoutput,
@@ -87,11 +86,11 @@ defmodule AshReplicant.SourceSet do
   @spec table_set_keys() :: %{optional(atom()) => atom()}
   def table_set_keys, do: @table_set_keys
 
-  @doc "Judge a probed `server_version_num` against the supported source floor."
-  @spec check_release_floor(integer()) :: :ok | {:error, :source_release_unsupported}
-  def check_release_floor(version) when is_integer(version) and version >= @release_floor,
-    do: :ok
-
-  def check_release_floor(version) when is_integer(version),
-    do: {:error, :source_release_unsupported}
+  @doc false
+  @spec check_supported_release(term()) :: :ok | {:error, :source_release_unsupported}
+  def check_supported_release(version) do
+    if Replicant.supported_server_version?(version),
+      do: :ok,
+      else: {:error, :source_release_unsupported}
+  end
 end
