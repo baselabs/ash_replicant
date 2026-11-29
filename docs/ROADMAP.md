@@ -3,8 +3,8 @@
 This is the canonical definition of the work required for the stable major
 release. It contains authored scope, acceptance, dependencies, and governing
 decision ownership. Derive work-item status from the commit history and
-`CHANGELOG.md`. AshReplicant 2.0.0 is published (Hex, tag
-`baselabs_ash_replicant-v2.0.0`, 2026-11-28). The 2.1.0 cut uses Replicant's
+`CHANGELOG.md`. AshReplicant 2.1.0 is published (Hex, tag
+`baselabs_ash_replicant-v2.1.0`, 2026-11-29). It uses Replicant's
 supported-server check for source admission and diagnosis
 ([ADR-0027](adr/0027-postgresql-server-support.md)).
 The [charter](CHARTER.md) records publication status.
