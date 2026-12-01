@@ -123,21 +123,27 @@ defmodule AshReplicant.SourceSet do
   @doc false
   @spec normalize(keyword(), module(), String.t()) :: {:ok, t()} | {:error, atom()}
   def normalize(opts, sink, slot_name) do
-    case opts |> transport_options(sink, slot_name) |> Replicant.Config.validate() do
-      {:ok, %{decoder: decoder, publication: publication, replication_sets: replication_sets}} ->
-        {:ok,
-         %__MODULE__{
-           decoder: decoder,
-           publication: publication,
-           replication_sets: replication_sets
-         }}
-
-      {:error, %Replicant.Error{reason: reason}} ->
-        {:error, reason}
-
-      {:error, reason} ->
-        {:error, reason}
+    with :ok <- reject_empty_table_set(opts),
+         {:ok, %{decoder: decoder, publication: publication, replication_sets: replication_sets}} <-
+           opts |> transport_options(sink, slot_name) |> Replicant.Config.validate() do
+      {:ok,
+       %__MODULE__{
+         decoder: decoder,
+         publication: publication,
+         replication_sets: replication_sets
+       }}
+    else
+      {:error, %Replicant.Error{reason: reason}} -> {:error, reason}
+      {:error, _reason} = error -> error
     end
+  end
+
+  # An explicitly empty table set has the same public reason as an absent one.
+  defp reject_empty_table_set(opts) do
+    decoder = Keyword.get(opts, :decoder, :pgoutput)
+    key = @table_set_keys[decoder]
+
+    if Keyword.get(opts, key) in ["", []], do: {:error, :config_invalid}, else: :ok
   end
 
   @doc """

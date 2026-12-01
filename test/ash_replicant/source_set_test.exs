@@ -26,7 +26,7 @@ defmodule AshReplicant.SourceSetTest do
 
   test "pgoutput without a publication fails with the config atom" do
     assert normalize([]) == {:error, :config_invalid}
-    assert normalize(publication: "") == {:error, :invalid_identifier}
+    assert normalize(publication: "") == {:error, :config_invalid}
     assert normalize(publication: []) == {:error, :config_invalid}
   end
 
@@ -39,6 +39,7 @@ defmodule AshReplicant.SourceSetTest do
     assert set.publication == nil
 
     assert normalize(decoder: :pglogical) == {:error, :config_invalid}
+    assert normalize(decoder: :pglogical, replication_sets: "") == {:error, :config_invalid}
 
     assert normalize(decoder: :pglogical, replication_sets: []) ==
              {:error, :config_invalid}
