@@ -59,7 +59,7 @@ defmodule AshReplicant.Destination do
     @enforce_keys [:repo, :entries, :onetime_prefixes_by_action, :notifier_loads, :digest]
     defstruct [:repo, :entries, :onetime_prefixes_by_action, :notifier_loads, :digest]
 
-    @type prefix :: nil | String.t() | :context_tenant
+    @type prefix :: nil | String.t() | {:context_tenant, module()}
     @type action_key :: {module(), atom()}
     @type t :: %__MODULE__{
             repo: module(),
@@ -237,7 +237,7 @@ defmodule AshReplicant.Destination do
         :crypto.hash(
           :sha256,
           :erlang.term_to_binary(
-            {repo, entries, onetime_prefixes_by_action, notifier_loads},
+            {repo, entries, fingerprint_prefixes(onetime_prefixes_by_action), notifier_loads},
             [:deterministic]
           )
         )
@@ -374,7 +374,7 @@ defmodule AshReplicant.Destination do
     manifest.onetime_prefixes_by_action
     |> Map.values()
     |> List.flatten()
-    |> Enum.reject(&(&1 == :context_tenant))
+    |> Enum.reject(&match?({:context_tenant, _}, &1))
     |> Enum.uniq()
     |> Enum.reduce_while(:ok, fn prefix, :ok ->
       case preflight_onetime_relations(dynamic_repo, prefix) do
@@ -405,24 +405,25 @@ defmodule AshReplicant.Destination do
         action
       )
       when is_atom(resource) and is_atom(action) do
-    context_tenant? =
-      manifest.onetime_prefixes_by_action
-      |> Map.get({resource, action}, [])
-      |> Enum.member?(:context_tenant)
+    manifest.onetime_prefixes_by_action
+    |> Map.get({resource, action}, [])
+    |> Enum.flat_map(fn
+      {:context_tenant, target} -> [target]
+      _static -> []
+    end)
+    |> Enum.reduce_while(:ok, fn target, :ok ->
+      opts = [
+        tenant: Ash.ToTenant.to_tenant(tenant, target),
+        data_layer_context: %{repo: dynamic_repo}
+      ]
 
-    cond do
-      not context_tenant? ->
-        :ok
-
-      not (is_binary(tenant) and byte_size(tenant) in 1..63) ->
-        {:error, {:invalid_destination_config, :onetime_store}}
-
-      preflight_onetime_relations(dynamic_repo, tenant) == :ok ->
-        :ok
-
-      true ->
-        {:error, {:invalid_destination_config, :onetime_store}}
-    end
+      with {:ok, store} <- AshOnetime.Store.Postgres.target(target, opts),
+           :ok <- preflight_onetime_relations(store.dynamic_repo, store.prefix) do
+        {:cont, :ok}
+      else
+        _failure -> {:halt, {:error, {:invalid_destination_config, :onetime_store}}}
+      end
+    end)
   rescue
     _error -> {:error, {:invalid_destination_config, :onetime_store}}
   catch
@@ -581,8 +582,24 @@ defmodule AshReplicant.Destination do
   defp merge_active_source(active, key, source),
     do: Map.update(active, key, MapSet.new([source]), &MapSet.put(&1, source))
 
+  # Snapshot fingerprints already include the protected entries. Keep their
+  # existing prefix representation when hashing the manifest.
+  defp fingerprint_prefixes(prefixes_by_action) do
+    Map.new(prefixes_by_action, fn {key, prefixes} ->
+      fingerprint =
+        prefixes
+        |> Enum.map(fn
+          {:context_tenant, _resource} -> :context_tenant
+          prefix -> prefix
+        end)
+        |> Enum.uniq()
+
+      {key, fingerprint}
+    end)
+  end
+
   defp prefix_sort_key(nil), do: {0, ""}
-  defp prefix_sort_key(:context_tenant), do: {1, ""}
+  defp prefix_sort_key({:context_tenant, resource}), do: {1, resource}
   defp prefix_sort_key(prefix) when is_binary(prefix), do: {2, prefix}
 
   defp merge_prefixes(existing, additional) do
@@ -1583,7 +1600,7 @@ defmodule AshReplicant.Destination do
 
   defp onetime_static_prefix(%Entry{resource: resource}) do
     if Ash.Resource.Info.multitenancy_strategy(resource) == :context do
-      :context_tenant
+      {:context_tenant, resource}
     else
       AshPostgres.DataLayer.Info.schema(resource)
     end

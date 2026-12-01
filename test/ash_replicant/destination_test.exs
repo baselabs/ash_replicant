@@ -732,7 +732,7 @@ defmodule AshReplicant.DestinationTest do
                Destination.preflight_onetime_transaction(
                  manifest,
                  dynamic_repo,
-                 "public",
+                 %DestinationFixtures.ContextStoreTenant{prefix: "public"},
                  DestinationFixtures.ContextOnetimeRoot,
                  :create
                )
