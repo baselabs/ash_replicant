@@ -1788,7 +1788,19 @@ defmodule AshReplicant.ReleaseContract do
     scoped_source_ref = ~S|source_ref: "baselabs_ash_replicant-v#{@version}"|
 
     assert(
-      match?([[main: _, formatters: ["html", "markdown"], source_ref: _, extras: _]], docs) and
+      match?(
+        [
+          [
+            main: _,
+            formatters: ["html", "markdown"],
+            source_ref: _,
+            extras: _,
+            groups_for_extras: _,
+            groups_for_modules: _
+          ]
+        ],
+        docs
+      ) and
         String.contains?(source, scoped_source_ref) and
         Enum.any?(dependencies, fn dependency ->
           match?(
