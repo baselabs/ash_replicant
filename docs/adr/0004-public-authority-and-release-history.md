@@ -29,7 +29,8 @@ release bytes.
 ## Decision
 
 - Live code and immutable package/git evidence decide current behavior. The
-  canonical implementation queue is `docs/ROADMAP.md`; the Charter explains the
+  canonical implementation queue lives in the ignored `.kimosabe/ROADMAP.md`.
+  The [architecture guide](../../documentation/topics/about/architecture.md) explains the
   product boundary; ADRs record durable decisions.
 - Historical lifecycle artifacts retain point-in-time testimony but must carry a
   historical/superseded banner when their instructions are no longer actionable.
@@ -54,7 +55,7 @@ release bytes.
 ## Evidence
 
 - `CHANGELOG.md` 0.3.3 provenance note and immutable commit link.
-- `docs/ROADMAP.md` A4 and E1 acceptance contracts.
+- Roadmap A4 and E1 acceptance contracts.
 - Hex package metadata and the local package-to-commit byte comparison recorded in
   the A4 design receipt.
 - Local/remote tag and GitHub Release enumeration performed during A4.

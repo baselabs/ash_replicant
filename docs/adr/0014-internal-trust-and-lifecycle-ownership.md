@@ -10,7 +10,7 @@ Date: 2026-08-18
 
 ## Status
 
-Accepted. Governs roadmap B7 (`docs/ROADMAP.md` row "Secure internal
+Accepted. Governs roadmap B7 ("Secure internal
 resources and pipeline lifecycle") and retires the gap-list row "Tenant-blind
 layering and pipeline ownership" (this record is that decision). Every
 generated internal resource and every lifecycle surface added later (C3
