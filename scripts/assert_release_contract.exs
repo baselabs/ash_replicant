@@ -545,7 +545,8 @@ defmodule AshReplicant.ReleaseContract do
   end
 
   @b1_doc_contracts [
-    {"documentation/topics/delivery/destination-boundary.md", "## Destination transaction boundary",
+    {"documentation/topics/delivery/destination-boundary.md",
+     "## Destination transaction boundary",
      [
        "Every admitted destination resource uses the sink's literal AshPostgres Repo and the same effective dynamic Repo.",
        "Admission recursively walks checkpoint, mapped, relationship, cascade, SCD2, and declared auxiliary actions.",
@@ -553,7 +554,9 @@ defmodule AshReplicant.ReleaseContract do
        "Admission rejects AshOnetime one-time nonces, independent commits, external effects, opaque stores, and incomplete replay identities for WAL replay."
      ]},
     {"documentation/topics/resources/snapshot-provenance.md", "## Snapshot retry guarantees",
-     ["V1 retry and incremental resume are physically effect-once for resources declaring `snapshot_provenance true`."]},
+     [
+       "V1 retry and incremental resume are physically effect-once for resources declaring `snapshot_provenance true`."
+     ]},
     {"AGENTS.md", "## Critical rules",
      [
        "**6. Effect-once = one admitted destination graph, one transaction, watermark dedup.**",
