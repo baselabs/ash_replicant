@@ -14,8 +14,10 @@
     {:dialyzer, false},
     {:credo, command: "mix credo --strict"},
     # Report low-confidence findings in this library's non-controller code.
-    {:sobelow, command: "mix sobelow --exit medium --no-router"},
-    {:ex_doc, command: "mix docs --warnings-as-errors"},
+    # --skip honors reviewed `sobelow_skip` annotations.
+    {:sobelow, command: "mix sobelow --exit medium --no-router --skip"},
+    # Docs build in :dev, as release qualification does; :test compiles test/support.
+    {:ex_doc, command: "mix docs --warnings-as-errors", env: %{"MIX_ENV" => "dev"}},
     {:check_formatter, command: "mix spark.formatter --extensions AshReplicant.Resource --check"},
     {:reuse,
      command: [

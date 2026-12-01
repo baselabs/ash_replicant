@@ -139,6 +139,9 @@ defmodule AshReplicant.Checkpoint.Identity do
 
   @doc "Decode a stored contract term. Unknown formats and removed decoders return `:error`."
   @spec decode(binary()) :: {:ok, manifest()} | :error
+  # The bytes are this library's own checkpoint encoding. `:safe` refuses new atoms and
+  # external function references, and only a matched manifest map is returned.
+  # sobelow_skip ["Misc.BinToTerm"]
   def decode(binary) when is_binary(binary) do
     case :erlang.binary_to_term(binary, [:safe]) do
       %{contract_version: v, publication: _, relations: _, ignores: _} = manifest
