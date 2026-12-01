@@ -1811,7 +1811,7 @@ defmodule AshReplicant.ReleaseContract do
         String.contains?(source, scoped_source_ref) and
         Enum.any?(dependencies, fn dependency ->
           match?(
-            {:{}, _, [:ex_doc, "== 0.40.4", [only: :dev, runtime: false]]},
+            {:{}, _, [:ex_doc, "== 0.40.4", [only: [:dev, :test], runtime: false]]},
             dependency
           )
         end),

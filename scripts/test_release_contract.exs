@@ -304,7 +304,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       [
         ~s(elixir: "~> 1.20.3"),
         ~s(formatters: ["html", "markdown"]),
-        ~s({:ex_doc, "== 0.40.4", only: :dev, runtime: false})
+        ~s({:ex_doc, "== 0.40.4", only: [:dev, :test], runtime: false})
       ]
   end
 
