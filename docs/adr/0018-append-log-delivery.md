@@ -93,13 +93,11 @@ have produced a wrong gate.
    writing its receipt to a same-cluster PostgreSQL destination generates more
    filtered WAL and recursively advances the frontier it is trying to record.
 
-2. **A `strategy :context` append target is refused on a go-forward sink.** The
-   frontier tie-out ("tie to the durable append checkpoint and last appended
-   identity") is a tenant-blind read over each append target's own table, and
-   context multitenancy resolves that table's schema per tenant — there is no
-   statically addressable table to read a tenant-spanning frontier from.
-   Activation fails `:append_frontier_unavailable` rather than skipping the
-   tie-out silently. A snapshot-intent append sink is unaffected.
+2. **A non-global `strategy :context` append target is refused on a go-forward
+   sink.** The frontier tie-out reads each append target without a tenant.
+   Global context targets use the Repo search path for this read. Non-global
+   schemas require a tenant, so activation fails `:append_frontier_unavailable`.
+   A snapshot-intent append sink is unaffected.
 
 An append sink cannot run Replicant's INCREMENTAL snapshot mode: incremental
 activation requires every mapped resource to declare `snapshot_provenance

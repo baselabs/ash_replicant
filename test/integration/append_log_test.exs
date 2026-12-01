@@ -71,7 +71,6 @@ defmodule AshReplicant.AppendLogTest do
       AshReplicant.start_link(
         sink: AppendMarquee.StreamSink,
         connection: AppendMarquee.conn(),
-        slot_name: @stream_slot,
         publication: AppendMarquee.publication(),
         source_identity: AppendMarquee.source_identity(),
         go_forward_only: true
@@ -91,7 +90,6 @@ defmodule AshReplicant.AppendLogTest do
       AshReplicant.start_link(
         sink: AppendMarquee.SnapshotSink,
         connection: AppendMarquee.conn(),
-        slot_name: @snapshot_slot,
         publication: AppendMarquee.publication(),
         source_identity: AppendMarquee.source_identity(),
         snapshot: true
@@ -113,7 +111,6 @@ defmodule AshReplicant.AppendLogTest do
       AshReplicant.start_link(
         sink: AppendMarquee.BatchSink,
         connection: AppendMarquee.conn(),
-        slot_name: @batch_slot,
         publication: AppendMarquee.publication(),
         source_identity: AppendMarquee.source_identity(),
         go_forward_only: true,
@@ -297,7 +294,7 @@ defmodule AshReplicant.AppendLogTest do
       end)
     end
 
-    test "a killed pipeline re-streams un-acked WAL and appends each event exactly once" do
+    test "a global context target resumes at its frontier and appends each event exactly once" do
       start_stream!()
       AppendMarquee.q!("INSERT INTO #{AppendMarquee.src()} (id, note) VALUES ('1', 'a')")
       PG.wait_until(fn -> AppendMarquee.event_count() == 1 end)
@@ -412,7 +409,6 @@ defmodule AshReplicant.AppendLogTest do
         AshReplicant.start_link(
           sink: AppendMarquee.StreamSink,
           connection: AppendMarquee.conn(),
-          slot_name: @stream_slot,
           publication: AppendMarquee.publication(),
           source_identity: AppendMarquee.source_identity(),
           go_forward_only: true
@@ -470,7 +466,6 @@ defmodule AshReplicant.AppendLogTest do
         AshReplicant.start_link(
           sink: AppendMarquee.StreamSink,
           connection: AppendMarquee.conn(),
-          slot_name: @stream_slot,
           publication: AppendMarquee.publication(),
           source_identity: AppendMarquee.source_identity(),
           go_forward_only: true

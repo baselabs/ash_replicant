@@ -18,15 +18,29 @@ defmodule AshReplicant.Sql do
   alias AshReplicant.Error
 
   @doc false
+  @spec destination_table_addressable?(module()) :: boolean()
+  def destination_table_addressable?(resource) do
+    Ash.Resource.Info.multitenancy_strategy(resource) != :context or
+      Ash.Resource.Info.multitenancy_global?(resource) == true
+  end
+
+  @doc false
   @spec destination_table(module()) :: binary()
   def destination_table(resource) do
-    if Ash.Resource.Info.multitenancy_strategy(resource) == :context do
+    unless destination_table_addressable?(resource) do
       raise Error.exception(reason: :config_invalid, shape: "context_table")
     end
 
     table = AshPostgres.DataLayer.Info.table(resource)
 
-    case AshPostgres.DataLayer.Info.schema(resource) do
+    # AshSql uses the tenant as the prefix for a context resource. A global
+    # context operation without a tenant therefore uses the Repo search path.
+    prefix =
+      if Ash.Resource.Info.multitenancy_strategy(resource) != :context do
+        AshPostgres.DataLayer.Info.schema(resource)
+      end
+
+    case prefix do
       nil -> quote_identifier(table)
       schema -> quote_identifier(schema) <> "." <> quote_identifier(table)
     end

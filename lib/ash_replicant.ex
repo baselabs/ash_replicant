@@ -32,6 +32,7 @@ defmodule AshReplicant do
   alias AshReplicant.Snapshot.Provenance
   alias AshReplicant.Snapshot.State
   alias AshReplicant.SourceSet
+  alias AshReplicant.Sql
   alias AshReplicant.Status
 
   @doc "The library version string."
@@ -744,6 +745,7 @@ defmodule AshReplicant do
          {:ok, index} <- AshReplicant.Resolver.build_index(sink_config.domains),
          :ok <- validate_sink_kind(sink_config, index),
          :ok <- validate_initial_state(opts, sink_config, index),
+         :ok <- validate_truncate_addressable(index),
          :ok <- validate_snapshot_mode(opts, index),
          {:ok, coverage} <-
            Coverage.preflight(
@@ -873,22 +875,21 @@ defmodule AshReplicant do
     end
   end
 
-  # A go-forward append sink owes the origin-floor frontier tie-out, which is a
-  # tenant-BLIND read over each append target's own table. Under `strategy
-  # :context` AshPostgres resolves that table's schema per tenant, so there is
-  # no statically addressable table to read a tenant-spanning frontier from.
-  # Refuse the combination rather than skip the tie-out silently.
+  # The origin-floor tie-out reads the append targets without a tenant.
   defp validate_frontier_addressable(index) do
+    if Enum.all?(mapped_resources(index), &Sql.destination_table_addressable?/1),
+      do: :ok,
+      else: {:error, :append_frontier_unavailable}
+  end
+
+  defp validate_truncate_addressable(index) do
     unaddressable? =
-      index
-      |> mapped_resources()
-      |> Enum.any?(fn resource ->
-        Info.append_log?(resource) and
-          Ash.Resource.Info.multitenancy_strategy(resource) == :context and
-          Ash.Resource.Info.multitenancy_global?(resource) != true
+      Enum.any?(mapped_resources(index), fn resource ->
+        Info.replicant_on_truncate!(resource) in [:mirror, :close] and
+          not Sql.destination_table_addressable?(resource)
       end)
 
-    if unaddressable?, do: {:error, :append_frontier_unavailable}, else: :ok
+    if unaddressable?, do: {:error, :config_invalid}, else: :ok
   end
 
   defp mapped_resources(index), do: index |> Map.values() |> Enum.uniq()

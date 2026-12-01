@@ -226,7 +226,10 @@ end
   Never list the `tenant_attribute`.
 - **`skip`** — source columns excluded from the mirror write.
 - **`on_truncate`** — `:halt` (fail-closed, default) or `:mirror` (direct in-transaction
-  DELETE of the mirror table).
+  DELETE of the mirror table). Tenantless truncate operations (`:mirror` and
+  SCD2's `:close`) require a single addressable table. Activation refuses
+  non-global `strategy :context` targets with `:config_invalid`. Global context
+  targets use the Repo search path.
 - **`on_schema_change`** — `:halt_destructive` (default, halt on destructive DDL)
   or `:ignore`.
 - **`upsert_identity`** — identity for the upsert write (defaults to primary-key upsert
@@ -677,9 +680,9 @@ normal heartbeat transaction to advance the checkpoint and release retained WAL.
 - An append sink cannot run INCREMENTAL snapshots: that mode requires
   `snapshot_provenance true` on every mapped resource, which an append target
   may not declare (`:snapshot_unsupported`).
-- A `strategy :context` append target is refused on a go-forward sink
-  (`:append_frontier_unavailable`): its per-tenant schema leaves no
-  statically addressable table to read a tenant-spanning frontier from.
+- A non-global `strategy :context` append target is refused on a go-forward sink
+  (`:append_frontier_unavailable`). A global context target reads its tenantless
+  frontier through the Repo search path.
 - A `:snapshot`-intent append sink needs `:ash_replicant,
   :snapshot_provenance_keys` configured — the backfill attempt id lives in the
   checkpoint's authenticated state envelope. Activation fails closed without it.

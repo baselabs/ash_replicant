@@ -209,9 +209,8 @@ defmodule AshReplicant.Sink.Impl do
   # truncate issues a raw DELETE). It sits at the identical trust boundary —
   # schema, table and column names come from the resource DSL, never a row
   # value, and every identifier routes through the ONE quoting home; the three
-  # identity values are parameterized. Activation refuses a `strategy :context`
-  # append target on a go-forward sink precisely because its table is not
-  # statically addressable here.
+  # identity values are parameterized. Activation requires an addressable
+  # table, which for a global context resource is the tenantless table.
   defp max_appended_lsn(config, resource) do
     names = Info.append_attributes(resource)
 

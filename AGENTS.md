@@ -104,7 +104,8 @@ rows the source has dropped — the documented cost of not opting in.
 activation (`:sink_kind_mixed`). The append target is host-owned and immutable (create only;
 `ValidateAppendLog` moves every obligation to build time); the append identity is exactly
 `(source system, database, slot, commit LSN, ordinal)` with an empty `upsert_fields`; rules
-1–4 and 6 apply; no INCREMENTAL snapshots or `:context` targets. A go-forward sink writes
+1–4 and 6 apply; no INCREMENTAL snapshots or non-global `:context` targets on
+a go-forward sink. A go-forward sink writes
 the immutable `origin_floor` at first admitted activation — no completeness claim
 covers data below it; gaps and divergence halt (`:append_origin_gap`,
 `:append_frontier_divergent`). Message (C1), sink-owned batch (`handle_batch/1`, ADR-0016),

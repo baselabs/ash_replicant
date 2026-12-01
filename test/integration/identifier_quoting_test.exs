@@ -16,6 +16,11 @@ defmodule AshReplicant.IdentifierQuotingTest.QuoteMirrorOrder do
     repo AshReplicant.TestRepo
   end
 
+  multitenancy do
+    strategy :context
+    global? true
+  end
+
   replicant do
     source_table("b5_quote_src")
     on_truncate(:mirror)
@@ -54,6 +59,56 @@ defmodule AshReplicant.IdentifierQuotingTest.QuoteMirrorSink do
     slot_name: "b5_quote_slot"
 end
 
+defmodule AshReplicant.IdentifierQuotingTest.TenantMirrorOrder do
+  @moduledoc false
+  use Ash.Resource,
+    domain: AshReplicant.IdentifierQuotingTest.TenantMirrorDomain,
+    data_layer: AshPostgres.DataLayer,
+    extensions: [AshReplicant.Resource]
+
+  postgres do
+    table "tenant_mirror_order"
+    repo AshReplicant.TestRepo
+  end
+
+  multitenancy do
+    strategy :context
+  end
+
+  replicant do
+    source_table("b5_quote_src")
+    tenant_attribute(:id)
+    on_truncate(:mirror)
+  end
+
+  attributes do
+    attribute :id, :string, primary_key?: true, allow_nil?: false, public?: true
+    attribute :note, :string, public?: true
+  end
+
+  actions do
+    defaults [:read, :destroy, create: :*, update: :*]
+  end
+end
+
+defmodule AshReplicant.IdentifierQuotingTest.TenantMirrorDomain do
+  @moduledoc false
+  use Ash.Domain, validate_config_inclusion?: false
+
+  resources do
+    resource AshReplicant.IdentifierQuotingTest.TenantMirrorOrder
+  end
+end
+
+defmodule AshReplicant.IdentifierQuotingTest.TenantMirrorSink do
+  @moduledoc false
+  use AshReplicant.Sink,
+    repo: AshReplicant.TestRepo,
+    domains: [AshReplicant.IdentifierQuotingTest.TenantMirrorDomain],
+    checkpoint_resource: AshReplicant.Test.Checkpoint,
+    slot_name: "b5_quote_slot"
+end
+
 defmodule AshReplicant.IdentifierQuotingTest do
   @moduledoc """
   U3/D4 acceptance marquee — the ONE quoting home driving REAL SQL on the live
@@ -68,6 +123,7 @@ defmodule AshReplicant.IdentifierQuotingTest do
   @moduletag :integration
 
   alias AshReplicant.Test.{Marquee, PG}
+  alias __MODULE__.{QuoteMirrorSink, TenantMirrorSink}
 
   @slot "b5_quote_slot"
   @publication "repl_b5_quote_pub"
@@ -127,9 +183,9 @@ defmodule AshReplicant.IdentifierQuotingTest do
     ref
   end
 
-  defp start do
+  defp start(sink \\ QuoteMirrorSink) do
     AshReplicant.start_link(
-      sink: AshReplicant.IdentifierQuotingTest.QuoteMirrorSink,
+      sink: sink,
       connection: Marquee.conn(),
       publication: @publication,
       source_identity: Marquee.source_identity(),
@@ -169,7 +225,14 @@ defmodule AshReplicant.IdentifierQuotingTest do
     refute_receive {:telemetry, ^ref, [:ash_replicant, :sink, :halted], _}, 0
   end
 
-  test "a :mirror truncate deletes exactly the mixed-case mirror table — the decoy survives" do
+  test "activation refuses a non-global context mirror truncate before creating a slot" do
+    assert {:error, :config_invalid} = start(TenantMirrorSink)
+
+    assert %{rows: []} =
+             Marquee.q!("SELECT 1 FROM pg_replication_slots WHERE slot_name = $1", [@slot])
+  end
+
+  test "a global context mirror truncates its mixed-case table and preserves the decoy" do
     ref = attach()
 
     assert {:ok, _pid} = start()

@@ -171,6 +171,11 @@ defmodule AshReplicant.Test.AppendMarquee do
       repo AshReplicant.TestRepo
     end
 
+    multitenancy do
+      strategy :context
+      global? true
+    end
+
     replicant do
       source_table("repl_append_src")
       append_log(true)

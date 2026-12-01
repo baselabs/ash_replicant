@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Run destination SQL against the admitted dynamic Repo instance.
 - Resolve destination tables without a declared schema through the Repo search path.
-  Tenant-blind SQL refuses context-multitenant targets.
+  Global context targets use the Repo search path. Activation refuses non-global
+  context targets for tenantless truncate and append-frontier SQL.
 - Resolve stored attribute tenant discriminators with Ash before snapshot retirement.
 - Preflight context AshOnetime stores using the protected resource's Ash tenant conversion.
 - Honor the AshPostgres Repo transaction hook for destination and checkpoint operations.
