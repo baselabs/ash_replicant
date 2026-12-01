@@ -29,6 +29,7 @@ defmodule AshReplicant.MixProject do
       version: @version,
       elixir: "~> 1.20.3",
       elixirc_paths: elixirc_paths(Mix.env()),
+      test_elixirc_options: [debug_info: true],
       test_ignore_filters: [&String.starts_with?(&1, "test/fixtures/")],
       consolidate_protocols: Mix.env() != :test,
       start_permanent: Mix.env() == :prod,
