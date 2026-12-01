@@ -231,12 +231,13 @@ defmodule AshReplicant.ReleaseContractSelfTest do
   ]
 
   @census_source_contracts [
-    {"lib/ash_replicant/census.ex", "@defaults %{\n"},
-    {"lib/ash_replicant/census.ex", "    enabled?: true,\n"},
-    {"lib/ash_replicant/census.ex", "    interval_ms: 60_000,\n"},
-    {"lib/ash_replicant/census.ex", "    jitter_ratio: 0.1,\n"},
-    {"lib/ash_replicant/census.ex", "    timeout_ms: 10_000,\n"},
-    {"lib/ash_replicant/census.ex", "    max_consecutive_faults: 3\n"},
+    {"lib/ash_replicant/census.ex", "@options [\n"},
+    {"lib/ash_replicant/census.ex", "    enabled?: [type: :boolean, default: true,"},
+    {"lib/ash_replicant/census.ex", "    interval_ms: [type: :pos_integer, default: 60_000,"},
+    {"lib/ash_replicant/census.ex", "    jitter_ratio: [type: :float, default: 0.1,"},
+    {"lib/ash_replicant/census.ex", "    timeout_ms: [type: :pos_integer, default: 10_000,"},
+    {"lib/ash_replicant/census.ex",
+     "    max_consecutive_faults: [\n      type: :pos_integer,\n      default: 3,\n"},
     {"lib/ash_replicant.ex", "{:ok, census} <- Census.options(opts),"},
     {"lib/ash_replicant.ex", "{:ok, Map.merge(admitted, %{sink: sink, census: census})}"},
     {"lib/ash_replicant/pipeline_guard.ex",
