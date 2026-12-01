@@ -107,6 +107,7 @@ defmodule AshReplicant.OptionAdmissionTest do
     assert {:error, %Install.Error{reason: :options_invalid} = error} =
              Install.validate_options(%{unexpected: "fixture-flag-value"})
 
+    assert error.detail == %{field: :unexpected, problem: :unknown}
     assert Exception.message(error) =~ ":unexpected"
     refute Exception.message(error) =~ "fixture-flag-value"
   end

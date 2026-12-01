@@ -33,18 +33,21 @@ defmodule AshReplicant.Options do
       {:ok, validated} ->
         {:ok, validated}
 
-      {:error, %Spark.Options.ValidationError{key: [key]}} when is_atom(key) ->
-        {:error, {:unknown, key}}
-
-      {:error, %Spark.Options.ValidationError{key: key, keys_path: []}} when is_atom(key) ->
-        reason = if Keyword.has_key?(options, key), do: :invalid, else: :missing
-        {:error, {reason, key}}
-
-      {:error, %Spark.Options.ValidationError{keys_path: [key | _rest]}} when is_atom(key) ->
+      {:error, %Spark.Options.ValidationError{keys_path: [key | _rest]}} ->
         {:error, {:invalid, key}}
 
-      {:error, _error} ->
-        {:error, {:invalid, :options}}
+      {:error, %Spark.Options.ValidationError{key: key, keys_path: []}} ->
+        # Spark can return a singleton list for an unknown key.
+        key = key |> List.wrap() |> List.first()
+
+        reason =
+          cond do
+            not Keyword.has_key?(options, key) -> :missing
+            Keyword.has_key?(schema, key) or Keyword.has_key?(schema, :*) -> :invalid
+            true -> :unknown
+          end
+
+        {:error, {reason, key}}
     end
   end
 
