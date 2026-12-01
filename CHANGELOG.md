@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Run destination SQL against the admitted dynamic Repo instance.
+
 ## [2.1.0] - 2026-11-29
 
 ### Added

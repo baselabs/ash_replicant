@@ -370,6 +370,38 @@ defmodule AshReplicant.ApplyTest do
     end
   end
 
+  test "mirror truncate only deletes rows on the bound destination Repo" do
+    alias AshReplicant.Destination
+    alias AshReplicant.Test.DynamicDestination
+
+    {:ok, instance} = DynamicDestination.start!(:truncate_destination)
+    sql = ~s|CREATE TABLE "ord""ers" (id text primary key)|
+    insert = ~s|INSERT INTO "ord""ers" VALUES ('fixture')|
+    count = ~s|SELECT count(*) FROM "ord""ers"|
+
+    on_exit(fn -> DynamicDestination.query!(~s|DROP TABLE IF EXISTS "ord""ers"|) end)
+
+    TestRepo.query!(sql)
+    TestRepo.query!(insert)
+    DynamicDestination.query!(sql)
+    DynamicDestination.query!(insert)
+
+    config = %{
+      resolver_index: %{{"public", "embedded_quote_src"} => EmbeddedQuoteTruncate},
+      repo: TestRepo,
+      dynamic_repo: instance,
+      authorize?: false
+    }
+
+    assert :ok =
+             Destination.with_repo_binding(config, fn ->
+               Apply.apply_change(config, change(:truncate, "embedded_quote_src", nil))
+             end)
+
+    assert DynamicDestination.query!(count).rows == [[0]]
+    assert TestRepo.query!(count).rows == [[1]]
+  end
+
   test "on_truncate :mirror clears a NON-global tenant resource tenant-blind (no TenantRequired dead-end)" do
     cfg = %{
       resolver_index: %{{"public", "tenant_orders"} => MirrorTruncateOrder},

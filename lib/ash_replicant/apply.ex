@@ -17,7 +17,6 @@ defmodule AshReplicant.Apply do
   alias AshReplicant.Apply.Scd2
   alias AshReplicant.{Error, Resolver, Sql}
   alias AshReplicant.Resource.Info
-  alias Ecto.Adapters.SQL
 
   @doc """
   Apply a change under `config` (`%{resolver_index:, repo:, authorize?:}`).
@@ -144,8 +143,7 @@ defmodule AshReplicant.Apply do
         pg_schema = PGInfo.schema(resource) || "public"
         pg_table = PGInfo.table(resource)
 
-        SQL.query!(
-          config.repo,
+        config.repo.query!(
           "DELETE FROM " <>
             Sql.quote_identifier(pg_schema) <> "." <> Sql.quote_identifier(pg_table),
           []

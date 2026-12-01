@@ -16,7 +16,6 @@ defmodule AshReplicant.Apply.Scd2 do
   alias AshReplicant.Apply.Context
   alias AshReplicant.{Error, Resolver, Sql}
   alias AshReplicant.Resource.Info
-  alias Ecto.Adapters.SQL
 
   @spec apply(map(), module(), Replicant.Change.t(), DateTime.t() | nil) :: :ok
   def apply(config, resource, %{op: op} = change, ts) when op in [:insert, :update] do
@@ -121,8 +120,7 @@ defmodule AshReplicant.Apply.Scd2 do
       |> maybe_set(resource, opt(Info.replicant_history_current_attribute(resource)), false)
       |> build_set()
 
-    SQL.query!(
-      config.repo,
+    config.repo.query!(
       "UPDATE " <>
         Sql.quote_identifier(schema) <>
         "." <>
@@ -140,8 +138,7 @@ defmodule AshReplicant.Apply.Scd2 do
     schema = PGInfo.schema(resource) || "public"
     table = PGInfo.table(resource)
 
-    SQL.query!(
-      config.repo,
+    config.repo.query!(
       "DELETE FROM " <> Sql.quote_identifier(schema) <> "." <> Sql.quote_identifier(table),
       []
     )

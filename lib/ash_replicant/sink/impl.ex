@@ -39,7 +39,6 @@ defmodule AshReplicant.Sink.Impl do
   alias AshReplicant.Checkpoint.Identity
   alias AshReplicant.Resource.Info
   alias AshReplicant.Snapshot.{Provenance, Retirement, State}
-  alias Ecto.Adapters.SQL
 
   @snapshot_transaction_timeout 120_000
 
@@ -239,7 +238,7 @@ defmodule AshReplicant.Sink.Impl do
       config.slot_name
     ]
 
-    case SQL.query!(config.repo, sql, params) do
+    case config.repo.query!(sql, params) do
       %{rows: [[nil]]} -> -1
       %{rows: [[lsn]]} when is_integer(lsn) -> lsn
       _other -> rollback_conflict!(config, :append_frontier_divergent)

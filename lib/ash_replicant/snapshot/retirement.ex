@@ -44,7 +44,6 @@ defmodule AshReplicant.Snapshot.Retirement do
   alias AshReplicant.Apply.Scd2
   alias AshReplicant.{Error, Sql}
   alias AshReplicant.Resource.Info
-  alias Ecto.Adapters.SQL
 
   @attempt_attribute :replica_seen_attempt
 
@@ -122,8 +121,7 @@ defmodule AshReplicant.Snapshot.Retirement do
     quoted = Sql.quote_identifier(column)
 
     %Postgrex.Result{rows: rows} =
-      SQL.query!(
-        config.repo,
+      config.repo.query!(
         "SELECT DISTINCT " <>
           quoted <>
           " FROM " <>
