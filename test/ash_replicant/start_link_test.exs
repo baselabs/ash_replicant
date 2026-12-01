@@ -507,6 +507,13 @@ defmodule AshReplicant.StartLinkTest do
   # past 180s under full-core saturation). Splitting bounds the blast to
   # one option and names the starved case — the same split the identity
   # contract took for the same reason.
+  test "unknown start options fail before a pipeline can be admitted" do
+    assert {:error, :config_invalid} =
+             AshReplicant.start_link(start_opts(misspelled_start_option: "fixture-start-value"))
+
+    assert :persistent_term.get({AshReplicant, "valid_slot"}, :none) == :none
+  end
+
   @transport_option_cases [
     streaming: :invalid,
     max_inflight_lag: -1,

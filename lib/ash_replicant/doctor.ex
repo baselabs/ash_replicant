@@ -152,7 +152,9 @@ defmodule AshReplicant.Doctor do
   # --- planning ---
 
   defp plan(opts) do
-    with {:ok, sink, config} <- planned_sink(opts),
+    with :ok <- SourceSet.validate_start_options(opts),
+         {:ok, _census} <- AshReplicant.Census.options(opts),
+         {:ok, sink, config} <- planned_sink(opts),
          {:ok, identity} <- planned_identity(Keyword.get(opts, :source_identity)),
          {:ok, source_set} <- SourceSet.normalize(opts, sink, config.slot_name) do
       {:ok,
@@ -163,6 +165,9 @@ defmodule AshReplicant.Doctor do
          source_set: source_set,
          connection: Keyword.get(opts, :connection) || []
        }}
+    else
+      {:error, {reason, field}} -> {:error, SourceSet.start_error({reason, field})}
+      {:error, _reason} = error -> error
     end
   end
 

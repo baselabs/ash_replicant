@@ -94,7 +94,8 @@ defmodule AshReplicant.PipelineOwner do
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) when is_list(opts) do
-    with {:ok, owner} <- GenServer.start(__MODULE__, {:pending, self(), opts}) do
+    with true <- Keyword.keyword?(opts),
+         {:ok, owner} <- GenServer.start(__MODULE__, {:pending, self(), opts}) do
       case AshReplicant.activate_owner(opts, owner) do
         {:ok, admitted} ->
           GenServer.cast(owner, {:admitted, admitted})
@@ -104,8 +105,13 @@ defmodule AshReplicant.PipelineOwner do
           true = Process.exit(owner, :kill)
           {:error, reason}
       end
+    else
+      false -> {:error, :config_invalid}
+      {:error, _reason} = error -> error
     end
   end
+
+  def start_link(_opts), do: {:error, :config_invalid}
 
   @doc false
   @spec stop(pid()) :: :ok

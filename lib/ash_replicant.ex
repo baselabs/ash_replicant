@@ -87,6 +87,10 @@ defmodule AshReplicant do
   thing through `AshReplicant.PipelineOwner.child_spec/1` instead. When the
   pipeline exits for any reason the owner erases the generation, so the slot
   is immediately re-activatable (ADR-0014).
+
+  ## Options
+
+  #{SourceSet.options_docs()}
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -628,7 +632,8 @@ defmodule AshReplicant do
            }}
           | {:error, term()}
   def activate_owner(opts, owner_pid) when is_list(opts) and is_pid(owner_pid) do
-    with {:ok, sink, sink_config} <- validate_sink(opts),
+    with :ok <- validate_start_options(opts),
+         {:ok, sink, sink_config} <- validate_sink(opts),
          {:ok, census} <- Census.options(opts),
          {:ok, source_identity} <- validate_source_identity(opts),
          {:ok, source_set} <- SourceSet.normalize(opts, sink, sink_config.slot_name) do
@@ -643,6 +648,13 @@ defmodule AshReplicant do
           census
         )
       end)
+    end
+  end
+
+  defp validate_start_options(opts) do
+    case SourceSet.validate_start_options(opts) do
+      :ok -> :ok
+      {:error, problem} -> {:error, SourceSet.start_error(problem)}
     end
   end
 

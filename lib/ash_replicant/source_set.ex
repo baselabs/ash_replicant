@@ -17,20 +17,60 @@ defmodule AshReplicant.SourceSet do
   @decoders Map.keys(@table_set_keys)
   @removed_options [:tables, :allow_keyless_tables, :schema_check_interval]
 
-  @replicant_option_keys [
-    :connection,
-    :publication,
-    :decoder,
-    :replication_sets,
-    :go_forward_only,
-    :snapshot,
-    :messages,
-    :batch_delivery,
-    :streaming,
-    :max_inflight_lag,
-    :max_command_retries,
-    :failover
+  @table_set_type {:or, [:string, {:list, :string}]}
+  @transport_options [
+    connection: [
+      type: :non_empty_keyword_list,
+      required: true,
+      doc: "Postgrex connection options for the source."
+    ],
+    publication: [type: @table_set_type, doc: "One or more pgoutput publications."],
+    decoder: [type: {:in, [:pgoutput, :pglogical]}, doc: "Defaults to pgoutput."],
+    replication_sets: [type: @table_set_type, doc: "One or more pglogical replication sets."],
+    go_forward_only: [type: :boolean, doc: "Declare a go-forward start without a backfill."],
+    snapshot: [
+      type: {:or, [:boolean, :keyword_list]},
+      doc: "V1 snapshot flag or incremental snapshot options."
+    ],
+    messages: [type: :boolean, doc: "Enable logical messages on a message-capable sink."],
+    batch_delivery: [type: :keyword_list, doc: "Sink-owned Replicant batch delivery options."],
+    streaming: [
+      type: {:or, [:keyword_list, {:in, [nil]}]},
+      doc: "Replicant in-flight transaction streaming options."
+    ],
+    max_inflight_lag: [type: :pos_integer, doc: "Maximum in-flight WAL byte lag."],
+    max_command_retries: [type: :non_neg_integer, doc: "Replication command retry budget."],
+    failover: [type: :boolean, doc: "Enable a PostgreSQL failover replication slot."]
   ]
+
+  @start_options [
+                  sink: [type: :module, required: true, doc: "Generated AshReplicant sink."],
+                  source_identity: [
+                    type: :keyword_list,
+                    required: true,
+                    doc: "Expected PostgreSQL system_identifier and database."
+                  ],
+                  census: [type: :keyword_list, doc: "Continuous invariant census options."]
+                 ] ++ @transport_options
+
+  @replicant_option_keys Keyword.keys(@transport_options)
+
+  @doc false
+  def options_docs, do: Spark.Options.docs(@start_options)
+
+  @doc false
+  def validate_start_options(opts) do
+    case AshReplicant.Options.validate(opts, @start_options) do
+      {:ok, _opts} -> :ok
+      {:error, _problem} = error -> error
+    end
+  end
+
+  @doc false
+  def start_error({_reason, :sink}), do: :sink_required
+  def start_error({_reason, :source_identity}), do: :source_identity_required
+  def start_error({_reason, :census}), do: :census_options_invalid
+  def start_error(_problem), do: :config_invalid
 
   defstruct decoder: :pgoutput,
             publication: nil,

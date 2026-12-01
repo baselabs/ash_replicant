@@ -114,6 +114,14 @@ defmodule AshReplicant.SourceSetTest do
       end
     end
 
+    test "configured pipelines reject unknown start options without printing values" do
+      config = @base ++ [publication: "pub", unexpected: "fixture-pipeline-value"]
+      error = assert_raise ArgumentError, fn -> start_with(config) end
+
+      assert Exception.message(error) =~ ":unexpected"
+      refute Exception.message(error) =~ "fixture-pipeline-value"
+    end
+
     test "a removed decoder fails configuration validation without showing its value" do
       error =
         assert_raise ArgumentError, fn ->

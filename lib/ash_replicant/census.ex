@@ -45,24 +45,30 @@ defmodule AshReplicant.Census do
     @type t :: %__MODULE__{state: state(), checks: [{check(), verdict()}]}
   end
 
-  @defaults %{
-    enabled?: true,
-    interval_ms: 60_000,
-    jitter_ratio: 0.1,
-    timeout_ms: 10_000,
-    max_consecutive_faults: 3
-  }
+  @options [
+    enabled?: [type: :boolean, default: true, doc: "Run the continuous census."],
+    interval_ms: [type: :pos_integer, default: 60_000, doc: "Delay between census runs."],
+    jitter_ratio: [type: :float, default: 0.1, doc: "Fractional schedule jitter up to 0.5."],
+    timeout_ms: [type: :pos_integer, default: 10_000, doc: "Maximum duration of one check."],
+    max_consecutive_faults: [
+      type: :pos_integer,
+      default: 3,
+      doc: "Consecutive faults allowed before a halt."
+    ]
+  ]
 
-  @option_keys Map.keys(@defaults)
+  @doc """
+  Validate the continuous census options.
 
+  #{Spark.Options.docs(@options)}
+  """
   @spec options(keyword()) :: {:ok, Options.t()} | {:error, :census_options_invalid}
   def options(opts) when is_list(opts) do
-    with census when is_list(census) <- Keyword.get(opts, :census, []),
-         true <- Keyword.keyword?(census),
-         [] <- Keyword.keys(census) -- @option_keys,
-         values <- Map.merge(@defaults, Map.new(census)),
-         true <- valid_options?(values) do
-      {:ok, struct!(Options, values)}
+    with {:ok, validated} <-
+           AshReplicant.Options.validate(Keyword.get(opts, :census, []), @options),
+         config = struct!(Options, validated),
+         true <- valid_limits?(config) do
+      {:ok, config}
     else
       _other -> {:error, :census_options_invalid}
     end
@@ -164,24 +170,12 @@ defmodule AshReplicant.Census do
   def classify_coverage_result({:error, _reason}), do: {:fault, :census_checker_fault}
   def classify_coverage_result(_other), do: {:fault, :census_checker_fault}
 
-  defp valid_options?(values) do
-    valid_interval?(values.interval_ms) and
-      valid_jitter?(values.jitter_ratio) and
-      valid_timeout?(values.timeout_ms) and
-      valid_fault_budget?(values.max_consecutive_faults) and
-      is_boolean(values.enabled?)
+  defp valid_limits?(config) do
+    config.interval_ms in @min_interval_ms..@max_interval_ms and
+      config.jitter_ratio >= 0.0 and config.jitter_ratio <= 0.5 and
+      config.timeout_ms <= @max_timeout_ms and
+      config.max_consecutive_faults <= @max_consecutive_faults
   end
-
-  defp valid_interval?(value),
-    do: is_integer(value) and value >= @min_interval_ms and value <= @max_interval_ms
-
-  defp valid_jitter?(value), do: is_float(value) and value >= 0.0 and value <= 0.5
-
-  defp valid_timeout?(value),
-    do: is_integer(value) and value > 0 and value <= @max_timeout_ms
-
-  defp valid_fault_budget?(value),
-    do: is_integer(value) and value > 0 and value <= @max_consecutive_faults
 
   defp run_guarded(config) do
     checks =

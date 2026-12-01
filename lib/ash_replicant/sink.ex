@@ -1,4 +1,41 @@
 defmodule AshReplicant.Sink do
+  @module_type {:custom, AshReplicant.Options, :module_name, []}
+  @options [
+    repo: [type: @module_type, required: true, doc: "Destination AshPostgres Repo."],
+    domains: [type: {:list, @module_type}, required: true, doc: "Domains with mapped resources."],
+    checkpoint_resource: [type: @module_type, required: true, doc: "Checkpoint resource."],
+    slot_name: [type: :string, required: true, doc: "PostgreSQL replication slot name."],
+    ignored_sources: [
+      type: {:list, :string},
+      default: [],
+      doc: "Excluded source relations as qualified schema.table names."
+    ],
+    message_routes: [
+      type: {:list, {:tuple, [:string, @module_type, :atom]}},
+      default: [],
+      doc: "Logical message prefix, target resource and create action triples."
+    ],
+    ignored_message_prefixes: [
+      type: {:list, :string},
+      default: [],
+      doc: "Logical message prefixes to ignore."
+    ],
+    recovery_horizon: [
+      type: {:or, [{:tuple, [:pos_integer, :atom]}, {:in, [nil]}]},
+      doc: "Positive {count, unit} replay horizon for claim-backed routes."
+    ],
+    sink_kind: [
+      type: {:in, [:state_mirror, :append_log]},
+      default: :state_mirror,
+      doc: "Delivery contract."
+    ],
+    initial_state: [
+      type: {:in, [:snapshot, :go_forward, nil]},
+      doc: "Required initial state for an append log."
+    ],
+    apply_ledger: [type: :any, private?: true]
+  ]
+
   @moduledoc """
   Generates a `Replicant.Sink` implementation bound to a host's config.
 
@@ -44,8 +81,13 @@ defmodule AshReplicant.Sink do
   watermark is also a gap; quiet append publications advance through an ordinary
   published heartbeat transaction. Activation cross-checks the kind against
   every mapped resource and the intent against the `snapshot:` start option.
+
+  ## Options
+
+  #{Spark.Options.docs(Keyword.delete(@options, :apply_ledger))}
   """
 
+  alias AshReplicant.Options
   alias AshReplicant.Sink.Impl
 
   @final_callbacks [
@@ -86,19 +128,6 @@ defmodule AshReplicant.Sink do
   end
 
   defp ignore_source_shape?(_), do: false
-
-  # A logical-message route: a strictly non-empty binary prefix routing to a
-  # host create action. The action's protection profile is validated by the
-  # destination manifest walk (ADR-0015); here only the route SHAPE is
-  # compile-checked.
-  defp message_route_shape?({prefix, resource, action})
-       when is_binary(prefix) and prefix != "" and is_atom(resource) and is_atom(action),
-       do: true
-
-  defp message_route_shape?(_), do: false
-
-  defp message_prefix_shape?(prefix) when is_binary(prefix) and prefix != "", do: true
-  defp message_prefix_shape?(_), do: false
 
   # {count, unit} → seconds, bounded by the same ceiling ash_onetime admits
   # for a claim's retention_seconds so a declared horizon is always
@@ -147,51 +176,13 @@ defmodule AshReplicant.Sink do
 
   @doc false
   defmacro __using__(opts) do
+    opts = Options.macro_options!(opts, @options, __CALLER__, __MODULE__)
     repo = Keyword.fetch!(opts, :repo)
     domains = Keyword.fetch!(opts, :domains)
     checkpoint_resource = Keyword.fetch!(opts, :checkpoint_resource)
     slot_name = Keyword.fetch!(opts, :slot_name)
     legacy_apply_ledger? = Keyword.has_key?(opts, :apply_ledger)
-
-    # Fail closed on removed or unknown options: a previously-valid key (e.g. the
-    # removed `apply_ledger`) must surface as a compile-time failure on the host,
-    # never silently no-op with its effect gone.
-    case Keyword.drop(opts, [
-           :repo,
-           :domains,
-           :checkpoint_resource,
-           :slot_name,
-           :ignored_sources,
-           :message_routes,
-           :ignored_message_prefixes,
-           :recovery_horizon,
-           :sink_kind,
-           :initial_state,
-           :apply_ledger
-         ]) do
-      [] ->
-        :ok
-
-      extra ->
-        raise ArgumentError,
-              "unknown AshReplicant.Sink option(s) #{inspect(Keyword.keys(extra))} — " <>
-                "the sink admits only :repo, :domains, :checkpoint_resource, :slot_name, " <>
-                ":ignored_sources, :message_routes, :ignored_message_prefixes, " <>
-                ":recovery_horizon, :sink_kind, :initial_state, and the compile-only " <>
-                "legacy :apply_ledger marker"
-    end
-
-    # ADR-0018 §1: a generated sink is EXCLUSIVELY one kind. Replicant reads
-    # `sink_kind/0` per sink with no runtime context to consult, so the kind is
-    # necessarily a compile-time decision; activation then cross-checks that
-    # every mapped resource agrees with it.
-    sink_kind = Keyword.get(opts, :sink_kind, :state_mirror)
-
-    unless sink_kind in [:state_mirror, :append_log] do
-      raise ArgumentError,
-            "AshReplicant.Sink :sink_kind must be :state_mirror (default) or :append_log " <>
-              "(got #{inspect(sink_kind)})"
-    end
+    sink_kind = Keyword.fetch!(opts, :sink_kind)
 
     # ADR-0018 §5: "A fresh append sink declares exactly one initial-state
     # intent: snapshot or go-forward." Declared, not inferred — the choice
@@ -204,19 +195,18 @@ defmodule AshReplicant.Sink do
       {:append_log, state} when state in [:snapshot, :go_forward] ->
         :ok
 
-      {:append_log, other} ->
+      {:append_log, _other} ->
         raise ArgumentError,
               "AshReplicant.Sink :sink_kind :append_log requires :initial_state to be " <>
                 ":snapshot or :go_forward — a fresh append sink declares exactly one " <>
-                "initial-state intent, and it is what fixes the log's origin floor " <>
-                "(got #{inspect(other)})"
+                "initial-state intent, and it is what fixes the log's origin floor."
 
       {:state_mirror, nil} ->
         :ok
 
-      {:state_mirror, other} ->
+      {:state_mirror, _other} ->
         raise ArgumentError,
-              "AshReplicant.Sink :initial_state (#{inspect(other)}) applies only to " <>
+              "AshReplicant.Sink :initial_state applies only to " <>
                 ":sink_kind :append_log. A state mirror converges to current state and " <>
                 "claims no origin floor."
     end
@@ -231,73 +221,44 @@ defmodule AshReplicant.Sink do
     # `schema.table` strings; bare names and duplicates are compile errors
     # (roadmap B3: "explicit qualified table/column ignores are compile/start
     # validated"). Existence is start-validated against the live catalog.
-    ignored_sources = Keyword.get(opts, :ignored_sources, [])
+    ignored_sources = Keyword.fetch!(opts, :ignored_sources)
 
-    unless is_list(ignored_sources) and Enum.all?(ignored_sources, &ignore_source_shape?/1) do
+    unless Enum.all?(ignored_sources, &ignore_source_shape?/1) do
       raise ArgumentError,
             "AshReplicant.Sink :ignored_sources must be a list of strictly qualified " <>
-              ~s("schema.table" binary strings) <>
-              " (got #{inspect(ignored_sources)})"
+              ~s("schema.table" binary strings)
     end
 
     unless length(Enum.uniq(ignored_sources)) == length(ignored_sources) do
       raise ArgumentError, "AshReplicant.Sink :ignored_sources contains duplicates"
     end
 
-    # Compile-time validation of the message routing surface (C1/ADR-0015):
-    # strictly-shaped `{prefix, resource, action}` routes with UNIQUE prefixes,
-    # never overlapping an explicit ignore, and unique non-empty ignore
-    # prefixes. The AST is alias-expanded first (a route names a host module);
-    # the routed action's existence and AshOnetime profile validate at
-    # activation (the manifest walk); an unknown prefix at DELIVERY halts
-    # fail-closed.
-    caller = __CALLER__
-
-    expand = fn value ->
-      Macro.prewalk(value, fn node -> Macro.expand(node, caller) end)
-    end
-
-    message_routes =
-      opts
-      |> Keyword.get(:message_routes, [])
-      |> then(&expand.(&1))
-      |> Enum.map(fn
-        {:{}, _, args} when length(args) == 3 -> List.to_tuple(args)
-        other -> other
-      end)
-
-    # `Enum.map/2` guarantees the list shape; the shape check is per-element.
-    unless Enum.all?(message_routes, &message_route_shape?/1) do
-      raise ArgumentError,
-            "AshReplicant.Sink :message_routes must be a list of " <>
-              ~s({"prefix", Resource, :action} triples with non-empty binary prefixes) <>
-              " (got #{inspect(message_routes)})"
-    end
-
+    message_routes = Keyword.fetch!(opts, :message_routes)
     route_prefixes = Enum.map(message_routes, &elem(&1, 0))
+    ignored_message_prefixes = Keyword.fetch!(opts, :ignored_message_prefixes)
 
-    unless length(Enum.uniq(route_prefixes)) == length(route_prefixes) do
+    if Enum.any?(message_routes, fn {prefix, resource, action} ->
+         prefix == "" or is_nil(resource) or is_nil(action)
+       end) do
+      raise ArgumentError,
+            "AshReplicant.Sink :message_routes requires a prefix, resource and action"
+    end
+
+    unless Enum.uniq(route_prefixes) == route_prefixes do
       raise ArgumentError, "AshReplicant.Sink :message_routes contains duplicate prefixes"
     end
 
-    ignored_message_prefixes = Keyword.get(opts, :ignored_message_prefixes, [])
-
-    unless ignored_message_prefixes == [] or
-             (is_list(ignored_message_prefixes) and
-                Enum.all?(ignored_message_prefixes, &message_prefix_shape?/1)) do
+    if "" in ignored_message_prefixes do
       raise ArgumentError,
-            "AshReplicant.Sink :ignored_message_prefixes must be a list of non-empty " <>
-              "binary prefixes (got #{inspect(ignored_message_prefixes)})"
+            "AshReplicant.Sink :ignored_message_prefixes requires non-empty prefixes"
     end
 
-    unless length(Enum.uniq(ignored_message_prefixes)) == length(ignored_message_prefixes) do
+    unless Enum.uniq(ignored_message_prefixes) == ignored_message_prefixes do
       raise ArgumentError, "AshReplicant.Sink :ignored_message_prefixes contains duplicates"
     end
 
-    unless Enum.empty?(route_prefixes -- (route_prefixes -- ignored_message_prefixes)) do
-      raise ArgumentError,
-            "AshReplicant.Sink prefixes cannot be both routed and ignored: " <>
-              "#{inspect(route_prefixes -- (route_prefixes -- ignored_message_prefixes))}"
+    unless MapSet.disjoint?(MapSet.new(route_prefixes), MapSet.new(ignored_message_prefixes)) do
+      raise ArgumentError, "AshReplicant.Sink prefixes cannot be both routed and ignored"
     end
 
     # O03 (ADR-0022): the recovery horizon — the operator's supported

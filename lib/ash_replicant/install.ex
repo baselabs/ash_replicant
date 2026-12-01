@@ -9,7 +9,8 @@ defmodule AshReplicant.Install.Error do
   """
 
   @type reason ::
-          :module_name_invalid
+          :options_invalid
+          | :module_name_invalid
           | :slot_name_invalid
           | :repo_required
           | :repo_ambiguous
@@ -26,6 +27,10 @@ defmodule AshReplicant.Install.Error do
   defexception reason: nil, artifact: nil, detail: %{}
 
   @impl Exception
+  def message(%__MODULE__{reason: :options_invalid, detail: %{field: field, problem: problem}}) do
+    "Install planner has #{problem} #{inspect(field)}."
+  end
+
   def message(%__MODULE__{reason: :module_name_invalid, detail: detail}) do
     """
     #{detail.flag} must name an Elixir module.
@@ -212,6 +217,33 @@ defmodule AshReplicant.Install do
 
   @module_flags Map.put(@flags, :repo, "--repo")
 
+  @plan_options [
+    otp_app: [type: :atom, required: true, doc: "Host OTP application name."],
+    prefix: [type: :module, required: true, doc: "Host module prefix."],
+    options: [type: :map, default: %{}, doc: "Parsed installer flags."],
+    repos: [type: {:list, :module}, default: [], doc: "Discovered AshPostgres Repo modules."],
+    existing: [type: :map, default: %{}, doc: "Existing definitions by artifact role."]
+  ]
+
+  @flag_options [
+                  slot: [type: :string, doc: "Replication slot name."]
+                ] ++
+                  Enum.map(@module_flags, fn {key, flag} ->
+                    {key, [type: {:or, [:string, :module]}, doc: "Module selected by #{flag}."]}
+                  end)
+
+  @existing_options Enum.map(@roles, fn role ->
+                      {role,
+                       [
+                         type:
+                           {:or,
+                            [
+                              {:in, [:absent, :ash_domain, :foreign]},
+                              {:tuple, [{:in, [:ash_replicant]}, {:or, [:module, :string]}]}
+                            ]}
+                       ]}
+                    end)
+
   @bindings %{
     checkpoint: "repo",
     sink: "slot name",
@@ -290,21 +322,21 @@ defmodule AshReplicant.Install do
   @doc """
   Decide the install.
 
-  Options:
+  ## Options
 
-  * `:otp_app` — the host's OTP application name (required).
-  * `:prefix` — the host's module prefix, e.g. `MyApp` (required).
-  * `:options` — the parsed CLI flags, as a map of atom keys to string values.
-  * `:repos` — every AshPostgres repo module discovered in the project.
-  * `:existing` — a complete map of every role to `t:existing/0`.
+  #{Spark.Options.docs(@plan_options)}
   """
   @spec plan(keyword()) :: {:ok, t()} | {:error, Error.t()}
   def plan(opts) do
-    otp_app = Keyword.fetch!(opts, :otp_app)
-    prefix = Keyword.fetch!(opts, :prefix)
-    options = Keyword.get(opts, :options, %{})
-    repos = Keyword.get(opts, :repos, [])
-    existing = Keyword.get(opts, :existing, %{})
+    case AshReplicant.Options.validate(opts, @plan_options) do
+      {:ok, validated} -> plan_validated(validated)
+      {:error, problem} -> invalid_option(problem)
+    end
+  end
+
+  defp plan_validated(opts) do
+    %{otp_app: otp_app, prefix: prefix, options: options, repos: repos, existing: existing} =
+      Map.new(opts)
 
     with :ok <- validate_options(options),
          :ok <- validate_existing(existing),
@@ -328,16 +360,35 @@ defmodule AshReplicant.Install do
 
   @doc false
   @spec validate_options(map()) :: :ok | {:error, Error.t()}
-  def validate_options(options) do
-    Enum.find_value(@module_flags, :ok, fn {role, flag} ->
-      case Map.fetch(options, role) do
-        :error ->
-          false
+  def validate_options(options) when is_map(options) do
+    case AshReplicant.Options.validate(Map.to_list(options), @flag_options) do
+      {:ok, _options} ->
+        Enum.find_value(@module_flags, :ok, fn {role, flag} ->
+          case Map.fetch(options, role) do
+            :error -> false
+            {:ok, value} -> validate_module_flag(value, role, flag)
+          end
+        end)
 
-        {:ok, value} ->
-          validate_module_flag(value, role, flag)
-      end
-    end)
+      {:error, {:invalid, :slot}} ->
+        {:error, %Error{reason: :slot_name_invalid}}
+
+      {:error, {:invalid, field}} when is_map_key(@module_flags, field) ->
+        {:error,
+         %Error{
+           reason: :module_name_invalid,
+           detail: %{role: field, flag: Map.fetch!(@module_flags, field)}
+         }}
+
+      {:error, problem} ->
+        invalid_option(problem)
+    end
+  end
+
+  def validate_options(_options), do: invalid_option({:invalid, :options})
+
+  defp invalid_option({problem, field}) do
+    {:error, %Error{reason: :options_invalid, detail: %{field: field, problem: problem}}}
   end
 
   defp validate_module_flag(value, role, flag) do
@@ -386,8 +437,14 @@ defmodule AshReplicant.Install do
     missing = @roles -- Map.keys(existing)
 
     case missing do
-      [] -> :ok
-      missing -> {:error, %Error{reason: :project_state_incomplete, detail: %{missing: missing}}}
+      [] ->
+        case AshReplicant.Options.validate(Map.to_list(existing), @existing_options) do
+          {:ok, _existing} -> :ok
+          {:error, problem} -> invalid_option(problem)
+        end
+
+      missing ->
+        {:error, %Error{reason: :project_state_incomplete, detail: %{missing: missing}}}
     end
   end
 
@@ -397,7 +454,7 @@ defmodule AshReplicant.Install do
     if is_binary(slot_name) and Regex.match?(@slot_name_format, slot_name) do
       {:ok, slot_name}
     else
-      {:error, %Error{reason: :slot_name_invalid, detail: %{slot_name: slot_name}}}
+      {:error, %Error{reason: :slot_name_invalid}}
     end
   end
 

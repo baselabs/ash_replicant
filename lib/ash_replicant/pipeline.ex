@@ -1,4 +1,10 @@
 defmodule AshReplicant.Pipeline do
+  @module_type {:custom, AshReplicant.Options, :module_name, []}
+  @macro_options [
+    otp_app: [type: :atom, required: true, doc: "Application that configures the pipeline."],
+    sink: [type: @module_type, required: true, doc: "The pipeline's generated sink."]
+  ]
+
   @moduledoc """
   The generated operator wiring: a host supervisor for one sink's pipeline owner.
 
@@ -31,10 +37,8 @@ defmodule AshReplicant.Pipeline do
         go_forward_only: true
 
   Absent, `nil`, `false`, and `[]` all mean "not configured" — the supervisor
-  boots with zero children, so a blank install compiles and runs. Every other key
-  is passed to `AshReplicant.PipelineOwner` untouched (`snapshot:`, `census:`,
-  `max_inflight_lag:`, …); this module owns no start-option vocabulary of its
-  own beyond the source options it validates.
+  boots with zero children, so a blank install compiles and runs. Configured
+  pipelines use the same option schema as `AshReplicant.start_link/1`.
 
   ## A half-configured pipeline fails closed
 
@@ -53,32 +57,23 @@ defmodule AshReplicant.Pipeline do
   (`AshReplicant.PipelineOwner.child_spec/1`). A halt is a permanent decision, so
   a halted owner is not restarted into a source it already refused — the
   supervisor simply stays up with no children until the operator acts.
+
+  ## Options
+
+  #{Spark.Options.docs(@macro_options)}
   """
 
   @required_options [:connection, :source_identity]
 
   @table_set_keys AshReplicant.SourceSet.table_set_keys()
 
-  @macro_options [:otp_app, :sink]
+  alias AshReplicant.{Options, SourceSet}
 
   @doc false
   defmacro __using__(opts) do
+    opts = Options.macro_options!(opts, @macro_options, __CALLER__, __MODULE__)
     otp_app = Keyword.fetch!(opts, :otp_app)
     sink = Keyword.fetch!(opts, :sink)
-
-    # Fail closed on an unknown key, exactly as `AshReplicant.Sink` does: a
-    # mistyped or removed option must be a compile error on the host, never a
-    # silent no-op that leaves the pipeline configured differently than read.
-    case Keyword.drop(opts, @macro_options) do
-      [] ->
-        :ok
-
-      extra ->
-        raise ArgumentError,
-              "unknown AshReplicant.Pipeline option(s) #{inspect(Keyword.keys(extra))} — " <>
-                "the generated pipeline admits only :otp_app and :sink. Pipeline start " <>
-                "options are runtime configuration, not macro options."
-    end
 
     quote do
       use Supervisor
@@ -191,7 +186,13 @@ defmodule AshReplicant.Pipeline do
     :ok = require_options!(options, otp_app, module)
     :ok = admit_sink!(options, module, sink)
 
-    Keyword.put(options, :sink, sink)
+    options = Keyword.put_new(options, :sink, sink)
+
+    case SourceSet.validate_start_options(options) do
+      :ok -> options
+      {:error, {reason, field}} ->
+        raise ArgumentError, "#{inspect(module)} has #{reason} #{inspect(field)}"
+    end
   end
 
   defp require_options!(options, otp_app, module) do

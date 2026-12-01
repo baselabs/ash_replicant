@@ -1,4 +1,15 @@
 defmodule AshReplicant.Checkpoint do
+  @module_type {:custom, AshReplicant.Options, :module_name, []}
+  @options [
+    repo: [type: @module_type, required: true, doc: "Destination AshPostgres Repo."],
+    domain: [type: @module_type, required: true, doc: "Domain that owns the checkpoint."],
+    authorizers: [
+      type: {:list, @module_type},
+      default: [Ash.Policy.Authorizer],
+      doc: "Authorizers for host access. By default, deny all external access."
+    ]
+  ]
+
   @moduledoc """
   `use AshReplicant.Checkpoint, repo: MyApp.Repo, domain: MyApp.Domain` generates the
   bundled AshPostgres checkpoint resource (table `ash_replicant_checkpoints`) bound to
@@ -84,16 +95,21 @@ defmodule AshReplicant.Checkpoint do
   escape hatch (`AshReplicant.reset_checkpoint/2`) — the sink never destroys
   mid-flight. It is a NAMED action (not a primary `:destroy`) so code
   interfaces and route generators do not auto-discover it.
+
+  ## Options
+
+  #{Spark.Options.docs(@options)}
   """
 
   @doc false
   defmacro __using__(opts) do
+    opts = AshReplicant.Options.macro_options!(opts, @options, __CALLER__, __MODULE__)
     repo = Keyword.fetch!(opts, :repo)
     domain = Keyword.fetch!(opts, :domain)
     # DEFAULT-DENY (B7/ADR-0014): the policy authorizer with an empty policy
     # set denies every external actor; the sink's authorize?: false paths are
     # untouched. `authorizers: []` opts out to the pre-B7 unguarded shape.
-    authorizers = Keyword.get(opts, :authorizers, [Ash.Policy.Authorizer])
+    authorizers = Keyword.fetch!(opts, :authorizers)
 
     # One resource template: the attributes/identities/actions sections are
     # inherently cohesive (a host reads them as one generated file); the
