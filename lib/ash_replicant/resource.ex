@@ -20,23 +20,18 @@ defmodule AshReplicant.Resource do
         sensitive [:pan]
       end
 
-  `source_table` / `source_schema` default to the resource's own
-  `AshPostgres.DataLayer.Info.table/1` / `schema/1` via
-  `AshReplicant.Resource.Info.source_table/1` and `source_schema/1`. Every
-  option is optional. Compile-time verifiers enforce that `sensitive` columns map
-  to encrypted/binary targets (`ValidateSensitive`); that a declared tenant source is
-  a plaintext discriminator backed by an Ash `multitenancy` block, and that the block's
-  own `:attribute` is plaintext (`ValidateMultitenancy`); that a **non-global
-  multitenant** resource declares a tenant source — `tenant_attribute` or `tenant_mfa`
-  (`ValidateTenantSource`); that no sink-selected action bypasses tenancy
-  (`ValidateActionMultitenancy`); that an SCD2 resource's version-table shape is
-  valid (`ValidateHistory`); and that a resource opting into `snapshot_provenance`
-  declares the two protected attributes and the private mark/retire actions, with
-  NO action able to accept those attributes as input
-  (`ValidateSnapshotProvenance`, ADR-0017); and that an `append_log true` resource
-  carries the immutable create action, the structural attributes, and the exact
-  five-column append identity, and reuses no state-mirror machinery
-  (`ValidateAppendLog`, ADR-0018).
+  Source table and schema default to the target's own AshPostgres table and
+  schema. `AshReplicant.Resource.Info` resolves the effective mapping.
+
+  Tenancy verifiers require an Ash multitenancy block for a declared tenant
+  source, enforce a plaintext discriminator, require tenant resolution on
+  non-global multitenant resources, and reject sink-selected actions that
+  bypass tenancy. Sensitive column mappings must use encrypted or binary
+  storage or be listed in `skip`.
+
+  Other verifiers enforce the required version-table shape for SCD2, the
+  protected attributes and actions for snapshot provenance, and the immutable
+  action and five-column identity for append logs.
   """
 
   @replicant %Spark.Dsl.Section{
@@ -92,9 +87,9 @@ defmodule AshReplicant.Resource do
         default: :halt,
         doc:
           "Policy for an upstream TRUNCATE: `:halt` (fail-closed), `:mirror` " <>
-            "(raw-delete the mirror rows in-txn), `:close` (SCD2 only — close " <>
+            "(raw-delete the mirror rows in-txn), `:close` (SCD2 only, to close " <>
             "every open version tenant-blind, retiring the whole window), or " <>
-            "`:append` (append-log only — record the structural truncate event). " <>
+            "`:append` (append-log only, to record the structural truncate event). " <>
             "`:mirror`/`:close` are state-mirror policies and `:append` is an " <>
             "append-log policy; mixing them is a compile error."
       ],
@@ -162,7 +157,7 @@ defmodule AshReplicant.Resource do
         doc:
           "Make this resource an immutable APPEND target rather than a state mirror " <>
             "(ADR-0018). Every mapped resource of one generated sink must agree, and the " <>
-            "sink must declare the matching `sink_kind` — activation rejects a mixed set. " <>
+            "sink must declare the matching `sink_kind`. Activation rejects a mixed set. " <>
             "The resource is host-owned: it declares the structural attributes named below, " <>
             "the immutable create action, and the exact five-column append identity. " <>
             "Update, upsert, and destroy actions are never delivery paths. Every source table " <>
@@ -216,7 +211,7 @@ defmodule AshReplicant.Resource do
         default: :ordinal,
         doc:
           "Append-log only: the integer attribute stamped with the change's ordinal within its " <>
-            "commit LSN. One ordinal is one appended event — distinct same-transaction effects " <>
+            "commit LSN. One ordinal is one appended event. Distinct same-transaction effects " <>
             "never overwrite one another."
       ],
       append_operation_attribute: [
@@ -241,7 +236,7 @@ defmodule AshReplicant.Resource do
         doc:
           "Append-log only: the nullable binary attribute stamped with the checkpoint-owned " <>
             "snapshot attempt id on backfill rows (NULL on streamed rows). It is the append " <>
-            "target's OWN structural column — the state-mirror row-provenance attributes " <>
+            "target's own structural column. The state-mirror row-provenance attributes " <>
             "(`replica_fingerprint` / `replica_seen_attempt`) are never reused here."
       ],
       append_message_prefix_attribute: [
@@ -275,8 +270,8 @@ defmodule AshReplicant.Resource do
         doc:
           "The host's PRIVATE (`public? false`) `:update` action that records snapshot-attempt " <>
             "membership. It must carry the `AshReplicant.Snapshot.MarkSeen` change, which " <>
-            "force-changes the protected attributes from the sink-supplied changeset context — " <>
-            "the attributes are never an action input."
+            "force-changes the protected attributes from the sink-supplied changeset context. " <>
+            "The attributes are never an action input."
       ],
       snapshot_retire_action: [
         type: :atom,
@@ -293,7 +288,7 @@ defmodule AshReplicant.Resource do
             "`snapshot_provenance true`: the host's PRIVATE generic action returning the array of " <>
             "retained tenant contexts. Completion retires per scope, and context multitenancy has " <>
             "no discriminator column to take DISTINCT over, so the host is the only authority on " <>
-            "which scopes exist — including one wholly absent from the source attempt. Ignored " <>
+            "which scopes exist, including one wholly absent from the source attempt. Ignored " <>
             "under attribute multitenancy (the discriminator enumerates itself) and for global or " <>
             "non-multitenant resources (one scoped pass)."
       ]

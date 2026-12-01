@@ -30,16 +30,10 @@ defmodule AshReplicant.Checkpoint do
   A macro is required because an AshPostgres resource needs its host `repo` at compile
   time; `ash_replicant` cannot hardcode it.
 
-  ## Upgrading from the slot-only shape (pre-B2)
+  ## Upgrade an existing checkpoint
 
-  The generated shape CHANGED: the slot-only primary key became the source-bound
-  triple, and new attributes landed (`source_timeline`, `publication_contract`,
-  `publication_fingerprint`, `snapshot_progress`, `snapshot_state`,
-  timestamps). Hosts regenerate their migration (`mix ash.codegen`) and — when
-  slot-only rows exist — follow the capture/delete/migrate/adopt runbook in
-  `usage-rules.md` before migrating: the structural migration itself refuses
-  ambiguous legacy rows (the NOT NULL identity columns abort `ecto.migrate` on
-  any surviving row).
+  Follow the [upgrade guide](https://hexdocs.pm/ash_replicant/upgrade.html) for
+  slot-only checkpoints and snapshot provenance.
 
   ## Upgrading for append-log delivery (ADR-0018)
 

@@ -4,43 +4,47 @@ SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
 SPDX-License-Identifier: MIT
 -->
 
-# AshReplicant — an interactive tour
+# AshReplicant interactive tour
+
+Explore the value-free boundary and Ash resource integration in Livebook.
+The runnable examples use ETS. The PostgreSQL examples show the corresponding
+production declarations.
 
 ```elixir
 Mix.install([
-  # This notebook lives in `notebooks/`, so `..` is the repo root. Swap for
-  # `{:ash_replicant, "~> 3.0.0"}` to use the Hex package once it is published.
-  {:ash_replicant, path: Path.join(__DIR__, "..")},
+  # From a checkout, this path points to the project root.
+  # Use :ash_replicant in place of the path dependency to load from Hex.
+  {:ash_replicant, path: Path.expand("../..", __DIR__)},
   {:kino, "~> 0.14"}
 ])
 ```
 
-## What this is (and how to use it)
+## Use the tour
 
 **AshReplicant** is the Ash [`Replicant.Sink`](https://github.com/baselabs/replicant)
-adapter for CDC mirror targets — the *"`ash_postgres` of `replicant`."* It mirrors a
+adapter for CDC mirror targets, the *"`ash_postgres` of `replicant`."* It mirrors a
 source Postgres database's committed streaming transactions into AshPostgres
 resources with durable **effect-once semantics**, resolving **resource**, **tenant**,
 and **classification** in the Ash layer while keeping `replicant` tenant-blind.
 
 This notebook is a **developer tour**. It is split into two kinds of section:
 
-* **▶︎ Runnable, zero-database.** The green code cells define real mirror resources
+* **Runnable, zero-database.** The green code cells define real mirror resources
   (backed by in-memory ETS) and call the library's pure functions live. You can
-  *watch* fail-closed multitenancy and the value-free boundary actually behave —
+  *watch* fail-closed multitenancy and the value-free boundary actually behave.
   no Postgres, no replication slot, no setup beyond the `Mix.install` cell above.
-* **📋 Copy-into-your-app.** The plain (non-executable) code blocks are the
-  production integration — the AshPostgres checkpoint/sink/`start_link` plumbing and
+* **Copy-into-your-app.** The plain (non-executable) code blocks are the
+  production integration, the AshPostgres checkpoint/sink/`start_link` plumbing and
   the SCD2 version table. They need a live repo and a replication stream, so they are
   shown for reference rather than run here. Each is a one-line swap away from the
   runnable ETS analogs.
 
 > **Runtime tip.** The `Mix.install` cell compiles the full Ash dependency tree on
 > its first run (a few minutes). If you launched Livebook with the **"Mix standalone"**
-> runtime pointed at this repo, the app is already compiled — you can delete the
+> runtime pointed at this repo, the app is already compiled. you can delete the
 > `Mix.install` cell and everything else still works.
 
-## 1 · The mental model
+## 1 Pipeline layers
 
 AshReplicant owns the **Ash-native mechanism** and executes *through* the tenant-blind
 `replicant` CDC framework. It does **not** own transport, and does **not**
@@ -55,40 +59,37 @@ flowchart TD
   A --> B --> C --> D
 ```
 
-Multitenancy and classification live **here**, not in `replicant` — exactly as
-`ash_postgres` (not `postgrex`) owns schema-based tenancy. The critical rules in
-[`AGENTS.md`](../AGENTS.md) define the adapter (thirteen today — the
-snapshot-provenance, append-log, install/upgrade, doctor, status, and
-recovery-horizon rules joined the original six); this tour makes the core six
-tangible and §11–§14 cover the later ones:
+Multitenancy and classification live **here**, not in `replicant`. exactly as
+`ash_postgres` (not `postgrex`) owns schema-based tenancy. The [architecture guide](../topics/about/architecture.md) describes this split.
+The examples below cover these guarantees:
 
 | # | Rule | You'll see it in |
 |---|------|------------------|
-| 1 | Route writes through the host's own Ash `:create` (upsert) / `:destroy` actions — never raw Ecto | §7, §9 |
-| 2 | Multitenancy is **fail-closed** — nil/`false`/blank tenant ⇒ error, never a base tenant | §5 |
+| 1 | Route writes through the host's own Ash `:create` (upsert) / `:destroy` actions. never raw Ecto | §7, §9 |
+| 2 | Multitenancy is **fail-closed**. nil/`false`/blank tenant ⇒ error, never a base tenant | §5 |
 | 3 | Sensitive = AshCloak-encrypted **or** binary **or** `skip`, verified by type-shape at compile time | §7, §8 |
-| 4 | **Value-free** — no row value in any error, log, or telemetry event | §3 |
-| 5 | **Stay one layer up** — tenant + classification live here; `replicant` is tenant-blind | §1, §5 |
+| 4 | **Value-free**. no row value in any error, log, or telemetry event | §3 |
+| 5 | **Stay one layer up**. tenant + classification live here; `replicant` is tenant-blind | §1, §5 |
 | 6 | Effect-once = one transaction, dedup by watermark, upsert by PK | §11 |
 
-## 2 · Is it loaded?
+## 2 Check the loaded package
 
-▶︎ **Runnable.** A one-line sanity check that `AshReplicant` compiled and is on the path.
+**Runnable.** A one-line sanity check that `AshReplicant` compiled and is on the path.
 
 ```elixir
 AshReplicant.version()
-# => "3.0.0"
+# => the loaded package version
 ```
 
-## 3 · The value-free boundary (rule 4)
+## 3 The value-free boundary (rule 4)
 
 *Assume every row value is PII or a secret.* Two enforcement points make this
 concrete, and both are pure functions you can call right now.
 
-### 3a · Telemetry metadata is an allowlist
+### 3a Telemetry metadata is an allowlist
 
 `AshReplicant.Telemetry` owns the single allowlist of metadata **keys**. Anything off
-it **raises** rather than shipping a value downstream — so a stray `pan:` or
+it **raises** rather than shipping a value downstream, so a stray `pan:` or
 `tenant_name:` can never reach your logs through a telemetry handler.
 
 ```elixir
@@ -112,10 +113,10 @@ rescue
 end
 ```
 
-### 3b · Errors carry structure, never values
+### 3b Errors carry structure, never values
 
 `AshReplicant.Error` is the fail-closed halt payload. It holds a *reason atom*, the
-*resource module*, the *op*, and — for a scrubbed upstream fault — only the offending
+*resource module*, the *op*, and. for a scrubbed upstream fault. only the offending
 error's **struct name**. Never a changeset, message, PK, or column value.
 
 ```elixir
@@ -131,7 +132,7 @@ Exception.message(err)
 ```
 
 `scrub/3` normalizes *any* raised or returned error into that value-free shape.
-Watch a secret in an upstream error's message get dropped — only `shape=RuntimeError`
+Watch a secret in an upstream error's message get dropped. only `shape=RuntimeError`
 survives:
 
 ```elixir
@@ -142,15 +143,15 @@ AshReplicant.Error.scrub(leaky, MyApp.Shop.Order, :upsert)
 # => "ash_replicant error reason=:sink_failed resource=MyApp.Shop.Order op=:upsert shape=RuntimeError"
 ```
 
-## 4 · Define a mirror resource, live
+## 4 Define a mirror resource, live
 
 A mirror resource is an ordinary Ash resource plus the `AshReplicant.Resource`
 extension and a `replicant do … end` block. **In production the data layer is
 `AshPostgres.DataLayer`** (see §9); here we back it with in-memory **ETS** so the whole
-thing compiles and runs with no database. The `replicant` block — the part
-AshReplicant cares about — is identical either way.
+thing compiles and runs with no database. The `replicant` block, the part
+AshReplicant cares about. is identical either way.
 
-▶︎ **Runnable.** A minimal, non-tenant mirror of a source `orders` table:
+**Runnable.** A minimal, non-tenant mirror of a source `orders` table:
 
 ```elixir
 defmodule Tour.Domain do
@@ -249,16 +250,16 @@ Kino.DataTable.new(
 )
 ```
 
-## 5 · Fail-closed multitenancy (rule 2)
+## 5 Fail-closed multitenancy (rule 2)
 
 This is the heart of AshReplicant. Every source row's tenant is resolved from its
 `tenant_attribute` (or `tenant_mfa`) and passed as the `tenant:` option to the mirror
-action. **If the tenant is absent, the write fails and the transaction rolls back —
+action. **If the tenant is absent, the write fails and the transaction rolls back.
 there is no silent "base tenant" fallback.**
 
 Source CDC records arrive **string-keyed** (that's how they come off the wire), so the
 resolver reads `record["org_id"]`. `resolve_tenant/2` fails closed on *every* value Ash
-would treat as unscoped — `nil`, `false`, empty, and whitespace-only:
+would treat as unscoped. `nil`, `false`, empty, and whitespace-only:
 
 ```elixir
 alias AshReplicant.Resolver
@@ -296,7 +297,7 @@ flowchart TD
 ```
 
 The bang variant, `resolve_tenant!/3`, is the single entry point every apply path
-shares — it raises a **value-free** `AshReplicant.Error` (note: no row value in the
+shares, it raises a **value-free** `AshReplicant.Error` (note: no row value in the
 message, only the reason, resource, and op):
 
 ```elixir
@@ -307,7 +308,7 @@ rescue
 end
 ```
 
-### `tenant_mfa` — a computed tenant
+### `tenant_mfa`. a computed tenant
 
 When the tenant isn't a plain column, `tenant_mfa {Module, :function, [extra_args]}`
 is applied as `apply(Module, :function, [record | extra_args])`. It pairs with a
@@ -367,11 +368,11 @@ end
 > an absent, blank, or raising old-side resolution is a structural halt
 > (`:tenant_required` / `:tenant_resolution_failed`) before any write.
 
-## 6 · The resolver index (rule 1 · routing)
+## 6 The resolver index (rule 1 routing)
 
 At `start_link`, AshReplicant reflects the sink's domains into a
 `{source_schema, source_table} => resource` index, cached in `:persistent_term` keyed
-by the sink's `slot_name`. It **fails closed** on an ambiguous route — two resources
+by the sink's `slot_name`. It **fails closed** on an ambiguous route. two resources
 claiming the same source table.
 
 ```elixir
@@ -390,7 +391,7 @@ index
 ```
 
 Two resources mapping the **same** source table is a configuration bug that must never
-route silently — the builder halts with `{:error, {:duplicate_source, _}}`:
+route silently, the builder halts with `{:error, {:duplicate_source, _}}`:
 
 ```elixir
 defmodule Tour.DupDomain do
@@ -427,15 +428,15 @@ Resolver.build_index([Tour.DupDomain])
 # => {:error, {:duplicate_source, {"public", "dup_orders"}}}
 ```
 
-## 7 · The bug can't ship — compile-time verifiers (rules 1–3)
+## 7 The bug can't ship. compile-time verifiers (rules 1 through 3)
 
 AshReplicant moves misconfigurations to **build time**. Seven verifiers run against the
 DSL and fail the compile *(build-blocking under `--warnings-as-errors`)*. These are
-shown as 📋 reference because Spark surfaces them during the compiler's parallel-check
-phase — copy one into a real resource and `mix compile` to watch it fire. The messages
+shown as reference because Spark surfaces them during the compiler's parallel-check
+phase. copy one into a real resource and `mix compile` to watch it fire. The messages
 below are the **actual** verifier output.
 
-**`ValidateMultitenancy`** — a `tenant_attribute` with no multitenancy block would let
+**`ValidateMultitenancy`**. a `tenant_attribute` with no multitenancy block would let
 Ash silently ignore `tenant:` and mirror every tenant *unscoped*. Fail-open isolation
 is exactly what rule 2 forbids, so it fails closed at compile:
 
@@ -454,7 +455,7 @@ end
 >   multitenancy. With none, `tenant:` is silently ignored and every tenant's rows are
 >   mirrored unscoped (fail-open isolation), so it fails closed here.
 
-**`ValidateSensitive`** — a column classified `sensitive` that maps to a plaintext
+**`ValidateSensitive`**. a column classified `sensitive` that maps to a plaintext
 attribute (not AshCloak-encrypted, not binary, not skipped) would mirror the secret in
 the clear:
 
@@ -483,18 +484,18 @@ The full verifier set (all in `lib/ash_replicant/resource/verifiers/`):
 | `ValidateSnapshotProvenance` | a `snapshot_provenance true` resource missing its protected provenance attributes (`:replica_fingerprint` / `:replica_seen_attempt`) or a misshapen mark/retire action (ADR-0017) |
 | `ValidateAppendLog` | an append target missing its structural obligations (immutable create, append identity, structural attributes), or carrying state-mirror machinery (SCD2 history, snapshot provenance, `:mirror`/`:close` truncate); `on_truncate :append` on a non-append or tenant-scoped append target (ADR-0018) |
 
-## 8 · Sensitive data & AshCloak (rule 3)
+## 8 Sensitive data & AshCloak (rule 3)
 
 Every source column in `sensitive` must map to exactly one of:
 
-1. **AshCloak-encrypted** — the `before_action` hook fires on the upsert. The resolver
+1. **AshCloak-encrypted**. the `before_action` hook fires on the upsert. The resolver
    routes the plaintext under the cloak argument and names `encrypted_<col>` in the
    upsert fields. AshCloak is the *single source of truth* for encryption.
-2. **Binary storage** — a `:binary`-typed attribute (host-managed encryption).
-3. **Skipped** — listed in `skip`, never written to the mirror.
+2. **Binary storage**. a `:binary`-typed attribute (host-managed encryption).
+3. **Skipped**. listed in `skip`, never written to the mirror.
 
-The verifier checks the **type shape**, not ciphertext — encrypting is the host app's
-job. A resource that opts into AshCloak looks like this (📋 reference — AshCloak needs a
+The verifier checks the **type shape**, not ciphertext. encrypting is the host app's
+job. A resource that opts into AshCloak looks like this (reference. AshCloak needs a
 configured `Cloak.Vault` process, so it isn't run here):
 
 ```
@@ -525,19 +526,19 @@ defmodule MyApp.Secret do
 end
 ```
 
-> **Never** list the `tenant_attribute` as `sensitive` — the discriminator is a
+> **Never** list the `tenant_attribute` as `sensitive`. the discriminator is a
 > plaintext selector Ash injects as a filter; an encrypted one would match nothing
 > (`ValidateMultitenancy` rejects it).
 
-## 9 · Full production integration (📋 copy-into-your-app)
+## 9 Full production integration (copy-into-your-app)
 
 Everything above ran on ETS. In your app the data layer is `AshPostgres.DataLayer`
 and there are four wiring steps. **The one-line swap:** take a runnable resource from
 §4 and replace `data_layer: Ash.DataLayer.Ets` with `AshPostgres.DataLayer` + a
-`postgres do … end` block — the `replicant` block is unchanged.
+`postgres do … end` block, the `replicant` block is unchanged.
 
-**Step 1 — the checkpoint resource** (the durable `commit_lsn` watermark, one row per
-slot; upserted in the *same* transaction as the mirrored changes — that's what gives
+**Step 1, the checkpoint resource** (the durable `commit_lsn` watermark, one row per
+slot; upserted in the *same* transaction as the mirrored changes. that's what gives
 effect-once):
 
 ```
@@ -550,12 +551,12 @@ end
 
 > The checkpoint is an internal watermark, and the generated resource is
 > **default-deny**: it carries `Ash.Policy.Authorizer` with an empty policy set, so
-> every external actor is forbidden on every action — even on a wire surface
+> every external actor is forbidden on every action. even on a wire surface
 > (JSON:API, MCP). Declare a `policies do` block to grant specific access; the sink
 > reads/upserts with `authorize?: false`, so effect-once is never gated by policy.
 > `authorizers: []` reproduces the earlier unguarded shape (ADR-0014).
 
-**Step 2 — the sink** (carries repo/domains/checkpoint; `slot_name` is baked in here —
+**Step 2, the sink** (carries repo/domains/checkpoint; `slot_name` is baked in here.
 it is *not* a `start_link` option, and it keys both the `:persistent_term` index and
 the replication slot):
 
@@ -569,7 +570,7 @@ defmodule MyApp.ReplicantSink do
 end
 ```
 
-**Step 3 — a mirror resource** (the §4 `Tour.Order`, now Postgres-backed):
+**Step 3, a mirror resource** (the §4 `Tour.Order`, now Postgres-backed):
 
 ```
 defmodule MyApp.Shop.Order do
@@ -593,7 +594,7 @@ defmodule MyApp.Shop.Order do
 end
 ```
 
-**Step 4 — start the pipeline** (point `:connection` at a standby; the resolver index
+**Step 4. start the pipeline** (point `:connection` at a standby; the resolver index
 is built and cached, then the `replicant` stream starts):
 
 ```
@@ -614,18 +615,18 @@ declares `snapshot_provenance true`; activation otherwise fails closed with
 Use `publication:` for the default pgoutput decoder or `replication_sets:`
 with `decoder: :pglogical`. The adapter uses that table set for coverage,
 checkpoint binding, and doctor checks. Both decoders support PostgreSQL
-15–19. Activation and doctor refuse unsupported source releases with
+15 through 19. Activation and doctor refuse unsupported source releases with
 `:source_release_unsupported` (ADR-0027). Activation checks the release
 before starting transport.
 
 Stop it (idempotent; clears the cached index) with
 `AshReplicant.stop_supervised("shop_orders")`.
 
-## 10 · SCD2 history mode (📋 reference)
+## 10 SCD2 history mode (reference)
 
-By default a resource mirrors **current state** (`history_strategy :scd1` — upsert /
+By default a resource mirrors **current state** (`history_strategy :scd1`. upsert /
 destroy). Opt in to **validity-windowed SCD2 history** and each change instead **closes
-the current open version** (stamps `valid_to_lsn`) and **inserts a new version** — an
+the current open version** (stamps `valid_to_lsn`) and **inserts a new version**. an
 append-only history with one row per `(business_key, valid_from_lsn)`.
 
 ```mermaid
@@ -692,21 +693,21 @@ defmodule MyApp.OrderVersion do
 end
 ```
 
-Key SCD2 facts (full contract in [`usage-rules.md`](../usage-rules.md)):
+See the [SCD2 guide](../topics/resources/scd2-history.md) for the version-table contract.
 
-* The primary key must be a **surrogate** fully disjoint from the business key — a PK
+* The primary key must be a **surrogate** fully disjoint from the business key, a PK
   equal to / subset of the business key collapses SCD2 to one row per key.
 * A **non-PK** business key requires `ALTER TABLE <src> REPLICA IDENTITY FULL` (same
   reason as a non-PK `tenant_attribute`).
-* **Deletes soft-close** — a source delete stamps `valid_to_lsn`; it never erases prior
+* **Deletes soft-close**. a source delete stamps `valid_to_lsn`; it never erases prior
   versions. SCD2 therefore does **not** serve right-to-be-forgotten; use SCD1 for that.
 * `on_truncate :close` (SCD2 only) closes *every* open version tenant-blind on an
   upstream TRUNCATE.
 
-## 11 · Effect-once, in one picture (rule 6)
+## 11 Effect-once, in one picture (rule 6)
 
 Every `replicant` transaction is applied in a **single** `Repo.transaction`: skip any
-change at or below the watermark, apply the rows, then upsert the checkpoint — all or
+change at or below the watermark, apply the rows, then upsert the checkpoint. all or
 nothing. A failure rolls the whole transaction back; on resume the un-acked WAL
 re-streams and dedups against the durable checkpoint. For committed streaming
 transactions, append-only fault probes prove zero physical duplicates and zero loss.
@@ -716,8 +717,10 @@ retry is physically effect-once for a resource that declares
 `snapshot_provenance true`**: one checkpoint-owned attempt per pipeline-owner
 delivery run, a keyed fingerprint per row, and tenant-scoped retirement at fenced
 completion (ADR-0017). Crash injection at every batch boundary shows exactly one
-host business effect per source row across all retries. No snapshot callback
-clears a resource any more — a resource that does NOT opt in simply keeps rows the
+host business effect per source row across all retries.
+
+No snapshot callback
+clears a resource any more, a resource that does NOT opt in simply keeps rows the
 source has dropped. Incremental mode arms its attempt in `snapshot_progress/0`,
 commits each opaque progress token with its bounded row effects, marks stream writes
 during the attempt, and fences completion redelivery before any retirement scan.
@@ -736,26 +739,26 @@ flowchart TD
   style Skip fill:#eef,stroke:#33a
 ```
 
-## 12 · The continuous census (the pipeline that re-proves itself)
+## 12 The continuous census (the pipeline that re-proves itself)
 
-📋 **Reference.** Mirroring a database is a long-lived bet that the world
+**Reference.** Mirroring a database is a long-lived bet that the world
 stays as it was admitted: the destination still is the database the
 checkpoint was bound to, the publication still carries the contract the
 watermark covers, every mapped source table is still covered. The
-**census** (C01 / ADR-0019) is the standing re-check of that bet — one
+**census** (C01 / ADR-0019) is the standing re-check of that bet. one
 jittered, bounded, monitored worker per slot, run *through* the pipeline
 owner (never a second Replicant callback or lifecycle process):
 
-* **What it rechecks** — destination identity, the live publication
+* **What it rechecks**. destination identity, the live publication
   contract against the durable one, the checkpoint's contract/fingerprint,
   and full source coverage (the four `:destination | :contract |
   :checkpoint | :coverage` checks).
-* **Drift halts immediately** — a contract that no longer matches the
+* **Drift halts immediately**. a contract that no longer matches the
   watermark's coverage is a data-integrity fault, not a warning. A
   *timeout*, an *unreachable source*, or a *checker fault* is a typed
   non-pass result that halts only at the configured consecutive budget
   (transient blips self-heal; three-in-a-row does not).
-* **One run at a time** — the next census is scheduled only after the
+* **One run at a time**. the next census is scheduled only after the
   current one settles, and owner teardown kills an in-flight worker.
 
 ```elixir
@@ -771,25 +774,25 @@ AshReplicant.start_link(
 )
 ```
 
-Census health feeds the status contract below — `:healthy` is *not* "the
+Census health feeds the status contract below. `:healthy` is *not* "the
 process is up"; it is "the owner is live, the pipeline is live, and the
 census last passed."
 
-## 13 · Runtime status & tombstones
+## 13 Runtime status & tombstones
 
 `AshReplicant.status/1` answers *what state is this sink's pipeline in?*
-with a closed five-value contract — derived on every call, never stored:
+with a closed five-value contract. derived on every call, never stored:
 
 ```elixir
 AshReplicant.status(MyApp.Replicant.Sink)
 #=> :healthy | :catching_up | {:halted, reason} | {:misconfigured, reason} | :not_started
 ```
 
-▶︎ **Runnable.** Underneath sits a pure, closed-set classifier: the class
+**Runnable.** Underneath sits a pure, closed-set classifier: the class
 of a *terminal cause*. `:operator_stopped` is a stop; the
 identity/contract/mapping drift an operator fixes **in configuration** is
-`:misconfigured`; everything else — including a reason the library has
-never met — fails closed to `:halt`:
+`:misconfigured`; everything else. including a reason the library has
+never met. fails closed to `:halt`:
 
 ```elixir
 for r <- [
@@ -810,30 +813,16 @@ end
 # ]
 ```
 
-When a generation ends, the party that knows the cause records a
-**tombstone** — bounded (latest per slot) and value-free (a closed reason
-atom, a class, a timestamp; never a row value, prefix, or progress token).
-It has two legs: a node-local one (always writable) and a durable one on
-the checkpoint row (`terminal_cause`/`terminal_class`/`terminal_at`),
-written only when the row already exists and **cleared by every admitted
-checkpoint write** — a stale cause can never outlive the generation that
-superseded it. The durable leg is attempt-observable and budgeted: the
-`:status, :tombstone_write_attempted` event fires before any destination
-work (proof the write was undertaken — what separates a lawful skip from a
-write that never ran), and its transaction carries its own deadline, so the
-write settles under load. The derivation precedence (live owner facts →
-generation entry → tombstones → `:not_started`) and the two documented
-edges (destination-unreachable halt persists node-local only; a host-tree
-shutdown writes nothing) are specified in the README's
-*Runtime status and lifecycle tombstones* section (ADR-0019).
+See [runtime status and lifecycle tombstones](../topics/operations/runtime-status.md)
+for how the library chooses the visible status and records a terminal cause.
 
-## 14 · Typed telemetry & recovery horizons
+## 14 Typed telemetry & recovery horizons
 
 §3a showed the metadata allowlist. The **event inventory** is equally
-closed — this is every event the library emits, so a handler can be pinned
+closed. this is every event the library emits, so a handler can be pinned
 complete against it:
 
-▶︎ **Runnable.**
+**Runnable.**
 
 ```elixir
 AshReplicant.Telemetry.emitted_event_names()
@@ -858,12 +847,12 @@ AshReplicant.Telemetry.emitted_event_names()
 ```
 
 Measurements are typed per key (`count`, `change_count`, `duration`,
-`byte_size`) — the OpenTelemetry/metrics mapping in
+`byte_size`). the OpenTelemetry/metrics mapping in
 `AshReplicant.Telemetry`'s moduledoc is test-pinned complete against this
 inventory.
 
-📋 **Recovery horizons (ADR-0022).** A message-routed sink declares the
-outage window its routes' claim retention must cover — activation refuses
+**Recovery horizons (ADR-0022).** A message-routed sink declares the
+outage window its routes' claim retention must cover. activation refuses
 `retention_below_recovery_horizon` when it doesn't, because a claim that
 dies at `retain_until` is a standalone message's *only* dedup:
 
@@ -875,45 +864,27 @@ use AshReplicant.Sink,
 ```
 
 The WAL side alerts **before recovery becomes impossible**: the census
-emits `[:ash_replicant, :retention, :at_risk]` (meta only — no
+emits `[:ash_replicant, :retention, :at_risk]` (meta only. no
 measurement) while the slot's retention window shrinks, `:source_wal_lost`
 / `:retention_horizon_crossed` halt once crossed, and a digest key removed
-inside the rotation window halts `:digest_key_horizon_violated`. While
-**halted** nothing in the library watches the clock — run
+inside the rotation window halts `:digest_key_horizon_violated`.
+
+While
+**halted** nothing in the library watches the clock. run
 `mix ash_replicant.doctor` on the operator's scheduler as the pull
-channel. The README's *alert table* maps every signal to its operator
-action.
+channel. See [retention signals](../topics/operations/recovery-horizons.md#retention-signals)
+for the operator action for each alert.
 
-## 15 · When it breaks: the fault → state → operator matrix
+## 15 Recover a stopped pipeline
 
-📋 **Reference.** Every control-plane and data-plane fault this adapter
-can hit — source disconnect, owner death, checkpoint read/write faults,
-batch/message/snapshot/append delivery faults, external-effect ambiguity,
-timeline changes, contract drift, census faults, retention horizons — has
-a documented row in
-**[`docs/RECOVERY.md`](../docs/RECOVERY.md)**: the state it surfaces, what
-the pipeline does on its own, and what an operator owes. The whole matrix
-is value-free; restart is always an explicit operator decision, and the
-un-acked WAL re-streams and dedups to zero net effect on every resume.
+Use the [recovery matrix](../how-to/recover.md) to look up the state, determine
+whether the pipeline recovers automatically, and find the operator action.
+For a halted generation, address the cause before starting a replacement.
 
-Each row's mechanism is exercised live by the fault suites —
-`test/integration/fault_recovery_test.exs` and the suites
-`docs/RECOVERY.md` cites (transaction/batch/message/snapshot/append fault
-injection with append-only observers proving zero net duplicate/loss).
+## 16 Continue with a host application
 
-## 16 · Where to go next
-
-* **[`AGENTS.md`](../AGENTS.md)** — the working guide; the critical rules are
-  binding (start here to contribute).
-* **[`docs/CHARTER.md`](../docs/CHARTER.md)** — mission, layering, scope, and the
-  resolved key decisions (D1–D5).
-* **[`docs/adr/0001-fail-closed-multitenancy.md`](../docs/adr/0001-fail-closed-multitenancy.md)**
-  — the fail-closed multitenancy decision record.
-* **[`usage-rules.md`](../usage-rules.md)** — the full host-integration contract,
-  including the complete SCD2 version-table obligations.
-* **`replicant`** (the `replicant` Hex package) — the tenant-blind CDC transport this
-  executes through.
-
-*Everything in §2–§6 ran with no database. That's the adapter's whole design: the
-tenant, classification, and routing decisions are Ash-native and testable in isolation,
-one layer above transport.*
+- [Start a state mirror](get-started.md)
+- [Architecture](../topics/about/architecture.md)
+- [SCD2 version tables](../topics/resources/scd2-history.md)
+- [Tenancy and sensitive data](../topics/resources/tenancy-and-sensitive-data.md)
+- [Usage rules](../../usage-rules.md)

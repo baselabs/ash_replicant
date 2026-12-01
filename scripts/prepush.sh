@@ -10,7 +10,7 @@
 # Dialyzer, docs, and a hex package build.
 #
 # Live lane: when ASH_REPLICANT_TEST_URL points at a logical-replication
-# Postgres (see README "Supported foundation"), also runs ecto
+# Postgres (see documentation/topics/about/compatibility.md), also runs ecto
 # create/migrate, the migration drift gate, and the FULL live suite —
 # the compatibility job covers those checks.
 # Export ASH_REPLICANT_TEST_URL yourself; the repository keeps no database

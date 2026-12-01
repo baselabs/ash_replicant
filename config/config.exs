@@ -33,7 +33,7 @@ end
 # The string-length counting basis this package's resources, snapshots,
 # and generated migrations are authored against (Ash >= 3.33 warns until
 # the basis is explicit). Consumers set the same line in their OWN host
-# config — see README "Manual installation"; the library never mutates
+# config — see documentation/how-to/install.md; the library never mutates
 # global Ash config at runtime.
 config :ash, default_string_length_count: :codepoints
 

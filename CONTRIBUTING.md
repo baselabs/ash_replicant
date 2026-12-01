@@ -6,31 +6,22 @@ SPDX-License-Identifier: MIT
 
 # Contributing to AshReplicant
 
-Thank you for your interest in contributing to AshReplicant!
+Use this guide to prepare and verify a contribution on the repository's
+GitHub-hosted runners.
 
 ## Prerequisites
 
-- **Elixir 1.20.3** and **Erlang/OTP 29** support; exact checkout releases come only
-  from `.tool-versions`. Every CI
-  install uses setup-beam's `version-file: .tool-versions` and `version-type: strict`,
-  then refuses unless installed Elixir and the full OTP release match that file.
-- Ash `>= 3.38.1 and < 4.0.0-0`; selector-free development uses this public range
-- Replicant `>= 2.1.0 and < 3.0.0-0` from Hex; the lock is 2.1.0.
-- Postgrex `~> 0.23` from Hex; the lock is 0.23.0.
-  No sibling checkout is required to build or test. A local checkout at
-  `../replicant` is only needed for cross-repo design work and is never release evidence.
-- DBConnection `>= 2.10.3 and < 3.0.0-0` from Hex. The lock is 2.10.3.
-- AshCloak `>= 0.4.0 and < 1.0.0-0` from Hex; the current lock is 0.4.0 (the
-  CVE-2026-81319 / CVE-2026-81322 security floor — every earlier release is
-  vulnerable and the requirement refuses to resolve to one).
+- Use the [supported foundation](documentation/topics/about/compatibility.md).
+  Read exact checkout runtime versions from `.tool-versions`. CI installs
+  that runtime strictly and verifies Elixir, the OTP build suffix, and the
+  full OTP version. Dependencies resolve from Hex. Use the public ranges
+  for selector-free development.
 - **PostgreSQL** with `wal_level=logical` for the live integration gate; the
   integration suite runs against a live Postgres with a logical replication slot
   and publication. CI runs the checked BaseLabs platform engine plus declared
   upstream compatibility lanes. The `decoder-sources` jobs use
   `ASH_REPLICANT_DECODER_SOURCE_URL` for the separate source and
-  `ASH_REPLICANT_TEST_URL` for the destination. Sources 15–19 run
-  pgoutput and commit-pinned pglogical.
-  Supported AshPostgres destinations are PostgreSQL 16–18. [ADR-0027](https://github.com/baselabs/ash_replicant/blob/main/docs/adr/0027-postgresql-server-support.md).
+  `ASH_REPLICANT_TEST_URL` for the destination. Source lanes cover both decoders. See the [server matrix](documentation/topics/about/compatibility.md).
 
 ## Getting Started
 
@@ -167,6 +158,10 @@ affected tests in the same change, and record the Ash version contract delta in 
 
 ## Ash conventions
 
+Regenerate the resource DSL reference with `mix spark.cheat_sheets`. Run it
+where the project allows Mix to compile. Keep the SPDX sidecar alongside the
+generated file.
+
 - This is an Ash **sink adapter** — a `Spark.Dsl.Extension` implementing the
   `Replicant.Sink` behavior. Learn from the sibling `ash_postgres` and the
   broader Ash extension ecosystem.
@@ -230,6 +225,10 @@ affected tests in the same change, and record the Ash version contract delta in 
   database URL only when the repo is used; metadata audits require no live database
   or placeholder endpoint. Root `mix deps.audit` also invokes `mix hex.audit`
   through the repository alias, so every executable Elixir project receives both feeds.
+
+The live recovery matrix is exercised by `test/integration/fault_recovery_test.exs`
+and the delivery fault suites it cites. The effect-once suite uses an append-only
+observer to detect repeated effects across restart and rollback.
 
 ## Compatibility locks
 

@@ -168,7 +168,7 @@ url =
 config :fresh_consumer, ecto_repos: [FreshConsumer.Repo]
 config :fresh_consumer, FreshConsumer.Repo, url: url, pool_size: 5, log: false
 config :fresh_consumer, ash_domains: [FreshConsumer.Domain]
-# Consumer host config (README "Manual installation"): the counting basis
+# Consumer host config (documentation/how-to/install.md): the counting basis
 # ash_replicant's contracts and generated migrations are authored against.
 config :ash, default_string_length_count: :codepoints
 config :ash, :validate_domain_resource_inclusion?, false

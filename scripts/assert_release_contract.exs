@@ -320,7 +320,7 @@ defmodule AshReplicant.ReleaseContract do
      """},
     {"scripts/bump-version.sh",
      ~S"""
-     charter_updated="$(grep -o '\*\*Updated:\*\* [0-9-]*' docs/CHARTER.md | cut -d' ' -f2)"
+     current="$(sed -n 's/^  @version "\(.*\)"$/\1/p' mix.exs)"
      """},
     {"scripts/bump-version.sh",
      ~S"""
@@ -510,38 +510,29 @@ defmodule AshReplicant.ReleaseContract do
     requirements = public_requirements(root)
 
     [
-      {"README.md", "### Supported foundation",
+      {"documentation/topics/about/compatibility.md", "## Supported foundation",
        [
-         "- Elixir 1.20.3 on Erlang/OTP 29;",
-         "- Ash `#{requirements.ash}` (current lock 3.38.1);",
-         "- AshPostgres `#{requirements.ash_postgres}` (current lock 2.15.2 with AshSql 0.8.8; qualification tests the reviewed compatibility lock);",
-         "- Spark `#{requirements.spark}` (effective floor 2.7.6 through Ash; current lock 2.7.9);",
-         "- Replicant `#{requirements.replicant}` (current lock 2.1.0)",
-         "- Postgrex `#{requirements.postgrex}` (current lock 0.23.0);",
-         "- DBConnection `#{requirements.db_connection}` (current lock 2.10.3).",
-         "- AshOnetime `#{requirements.ash_onetime}` (current lock 1.5.0)",
-         "- AshCloak `#{requirements.ash_cloak}` (current lock 0.4.0"
+         "| Elixir and Erlang/OTP | Elixir `~> 1.20.3` on Erlang/OTP 29 | Elixir 1.20.3 | Supported runtime. |",
+         "| `ash` | `#{requirements.ash}` | 3.38.1 | 3.38.1 | Storage-cast input safety. The upper bound excludes Ash 4 prereleases. [EEF-CVE-2026-120299](https://osv.dev/vulnerability/EEF-CVE-2026-120299) |",
+         "| `ash_postgres` | `#{requirements.ash_postgres}` | 2.13.0 declared | 2.15.2 | Destination data layer. The reviewed lock uses AshSql 0.8.8. |",
+         "| `spark` | `#{requirements.spark}` | 2.7.6 effective | 2.7.9 | Ash raises the lower bound for the Spark resource DSL. |",
+         "| `replicant` | `#{requirements.replicant}` | 2.1.0 | 2.1.0 | Source decoder and transport capabilities. |",
+         "| `postgrex` | `#{requirements.postgrex}` | 0.23.0 | 0.23.0 | Source connections match the Replicant dependency. |",
+         "| `db_connection` | `#{requirements.db_connection}` | 2.10.3 | 2.10.3 | Doctor classifies connection errors. [EEF-CVE-2026-133555](https://osv.dev/vulnerability/EEF-CVE-2026-133555) |",
+         "| `ash_onetime` | `#{requirements.ash_onetime}` | 1.3.2 | 1.5.0 | Local action idempotency and message replay. The upper bound preserves the 1.x action contract. |",
+         "| `ash_cloak` | `#{requirements.ash_cloak}` | 0.4.0 | 0.4.0 | Safe decrypted-term handling and sensitive action arguments. [EEF-CVE-2026-81319](https://osv.dev/vulnerability/EEF-CVE-2026-81319), [EEF-CVE-2026-81322](https://osv.dev/vulnerability/EEF-CVE-2026-81322) |",
+         "The reviewed lock uses AshSql 0.8.8.",
+         "[EEF-CVE-2026-81319](https://osv.dev/vulnerability/EEF-CVE-2026-81319)",
+         "[EEF-CVE-2026-81322](https://osv.dev/vulnerability/EEF-CVE-2026-81322)"
        ]},
+      {"README.md", nil, ["documentation/topics/about/compatibility.md"]},
       {"CONTRIBUTING.md", "## Prerequisites",
        [
-         "- **Elixir 1.20.3** and **Erlang/OTP 29**",
-         "- Ash `#{requirements.ash}`; selector-free development uses this public range",
-         "- Replicant `#{requirements.replicant}` from Hex; the lock is 2.1.0.",
-         "- Postgrex `#{requirements.postgrex}` from Hex; the lock is 0.23.0.",
-         "- DBConnection `#{requirements.db_connection}` from Hex. The lock is 2.10.3.",
-         "- AshCloak `#{requirements.ash_cloak}` from Hex; the current lock is 0.4.0 (the"
+         "[supported foundation](documentation/topics/about/compatibility.md)",
+         "Use the public ranges for selector-free development."
        ]},
       {"AGENTS.md", "## Development workflow",
-       [
-         "The supported release foundation is Elixir 1.20.3 on Erlang/OTP 29 with Ash\n" <>
-           "`#{requirements.ash}` (current lock 3.38.1) and Replicant\n" <>
-           "`#{requirements.replicant}` (current lock 2.1.0), plus\n" <>
-           "AshOnetime `#{requirements.ash_onetime}` (current lock 1.5.0) and AshCloak\n" <>
-           "`#{requirements.ash_cloak}` (current lock 0.4.0; releases below 0.4.0 carry\n" <>
-           "CVE-2026-81319 and CVE-2026-81322 and are not admitted).",
-         "Postgrex requires `#{requirements.postgrex}` (current lock 0.23.0)",
-         "DBConnection requires `#{requirements.db_connection}` (current lock 2.10.3)."
-       ]},
+       ["[compatibility guide](documentation/topics/about/compatibility.md)"]},
       {"docs/adr/0002-supported-runtime-and-dependencies.md", nil,
        [
          "Postgrex is declared `#{requirements.postgrex}`",
@@ -554,35 +545,31 @@ defmodule AshReplicant.ReleaseContract do
   end
 
   @b1_doc_contracts [
-    {"README.md", "## Destination transaction boundary",
+    {"documentation/topics/delivery/destination-boundary.md", "## Destination transaction boundary",
      [
        "Every admitted destination resource uses the sink's literal AshPostgres Repo and the same effective dynamic Repo.",
-       "Declarations are trusted metadata; they do not prove an arbitrary Elixir body.",
-       "AshOnetime one-time nonces are rejected for WAL replay.",
-       "A Replicant v1 retry and incremental resume are physically effect-once for resources declaring `snapshot_provenance true`:"
+       "Admission recursively walks checkpoint, mapped, relationship, cascade, SCD2, and declared auxiliary actions.",
+       "Admission verifies the declaration. The host remains responsible for every effect in the callback body.",
+       "Admission rejects AshOnetime one-time nonces, independent commits, external effects, opaque stores, and incomplete replay identities for WAL replay."
      ]},
-    {"usage-rules.md", "## Destination transaction boundary",
-     [
-       "Every admitted destination resource uses the sink's literal AshPostgres Repo and the same effective dynamic Repo.",
-       "Declarations are trusted metadata; they do not prove an arbitrary Elixir body.",
-       "AshOnetime one-time nonces are rejected for WAL replay.",
-       "V1 retry and incremental resume are physically effect-once for opted-in resources:"
-     ]},
+    {"documentation/topics/resources/snapshot-provenance.md", "## Snapshot retry guarantees",
+     ["V1 retry and incremental resume are physically effect-once for resources declaring `snapshot_provenance true`."]},
     {"AGENTS.md", "## Critical rules",
      [
        "**6. Effect-once = one admitted destination graph, one transaction, watermark dedup.**",
        "A declaration is trusted metadata, not proof of an arbitrary body;",
        "Reject nonce, independent, external,"
-     ]},
-    {"docs/CHARTER.md", "## Destination and AshOnetime boundary for 1.0.0",
-     [
-       "The B1 implementation admits one recursive destination action graph before delivery.",
-       "This verifies the declaration, not the truth of an arbitrary Elixir body",
-       "Nonce and independent-commit modes are rejected for WAL retry."
      ]}
   ]
 
-  @b1_contract_paths ["README.md", "usage-rules.md", "AGENTS.md", "docs/CHARTER.md"]
+  @b1_contract_paths [
+    "README.md",
+    "usage-rules.md",
+    "AGENTS.md",
+    "documentation/topics/about/architecture.md",
+    "documentation/topics/delivery/destination-boundary.md",
+    "documentation/topics/resources/snapshot-provenance.md"
+  ]
   @b1_forbidden_positive_claims [
     "Every mapped row action is protected by AshOnetime one_time_nonce.",
     "Replicant v1 snapshot retries are physically duplicate-free.",
@@ -590,25 +577,21 @@ defmodule AshReplicant.ReleaseContract do
   ]
 
   @census_doc_contracts [
-    {"README.md", "### 4. Start the pipeline",
-     [
-       "The owner continuously re-runs destination-generation, live contract,\n" <>
-         "  durable checkpoint, and full source-coverage checks.",
-       "Drift halts immediately; a checker fault or timeout\n" <>
-         "  is never a pass and halts after the configured consecutive budget.",
-       "one\n  owner never overlaps census work (ADR-0019)."
-     ]},
-    {"usage-rules.md", "### 4. Start the pipeline",
+    {"documentation/topics/operations/pipeline-admission.md", "## Start options",
      [
        "Exact bounds are\n  `interval_ms: 50..86_400_000`, `jitter_ratio: 0.0..0.5`,\n" <>
          "  `timeout_ms: 1..60_000`, and `max_consecutive_faults: 1..1_000`."
      ]},
-    {"usage-rules.md", "### Continuous invariant census",
+    {"documentation/topics/operations/pipeline-admission.md", "## Continuous invariant census",
      [
+       "One owner never overlaps census work.",
        "A run enters through the same admitted callback guard as\n" <>
          "delivery, including owner-liveness checks and dynamic-Repo pinning",
+       "the live destination generation, rebuilt source contract, bound checkpoint and\n" <>
+         "its fingerprint, and full source coverage.",
        "Any drift halts the temporary pipeline immediately and freezes checkpoint\nadvance.",
-       "the exact configured consecutive fault\nhalts with `:census_unverifiable`."
+       "Source and Repo faults and checker timeouts count as failures.",
+       "Reaching the configured consecutive fault\nbudget halts with `:census_unverifiable`."
      ]},
     {"AGENTS.md", "## Architecture (realized)",
      [
@@ -641,14 +624,10 @@ defmodule AshReplicant.ReleaseContract do
   ]
 
   @upgrade_doc_contracts [
-    {"README.md", "### 1. Define the checkpoint resource",
+    {"documentation/how-to/upgrade.md", "## Upgrading from the slot-only checkpoint",
      [
-       "mix ash_replicant.upgrade 0.4.0 1.0.0",
-       "It never infers ownership from a slot-only row."
-     ]},
-    {"usage-rules.md", "## Upgrading from the slot-only checkpoint",
-     [
-       "the 1.0.0 upgrader never infers ownership",
+       "Use `mix ash_replicant.upgrade 0.4.0 1.0.0`.",
+       "The upgrader never infers ownership\nfrom a slot-only row.",
        "the generated migration\nrefuses without that explicit assertion",
        "restore from backup or remain on 1.0"
      ]},
@@ -2106,22 +2085,22 @@ defmodule AshReplicant.ReleaseContract do
   end
 
   defp assert_b1_examples(root) do
-    Enum.each(["README.md", "usage-rules.md"], fn path ->
-      content = root |> Path.join(path) |> File.read!()
+    path = "documentation/topics/delivery/destination-boundary.md"
 
-      pattern =
-        Regex.compile!(
-          Regex.escape(@participant_example_start) <>
-            "\\s*```elixir\\s*\\n(?<source>.*?)\\n```\\s*" <>
-            Regex.escape(@participant_example_end),
-          "s"
-        )
+    content = root |> Path.join(path) |> File.read!()
 
-      case Regex.scan(pattern, content, capture: :all_names) do
-        [[source]] -> compile_b1_example(source, path)
-        _matches -> fail("published destination participant example count is invalid")
-      end
-    end)
+    pattern =
+      Regex.compile!(
+        Regex.escape(@participant_example_start) <>
+          "\\s*```elixir\\s*\\n(?<source>.*?)\\n```\\s*" <>
+          Regex.escape(@participant_example_end),
+        "s"
+      )
+
+    case Regex.scan(pattern, content, capture: :all_names) do
+      [[source]] -> compile_b1_example(source, path)
+      _matches -> fail("published destination participant example count is invalid")
+    end
   end
 
   defp compile_b1_example(source, path) do

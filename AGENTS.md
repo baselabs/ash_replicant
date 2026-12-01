@@ -14,7 +14,7 @@ full pre-October 28, 2026 wording is in `docs/reference/agent-history.md`.
 An Ash `Replicant.Sink` adapter (`replicant do ... end` Spark section) owning per-row multitenancy
 via `tenant:`, sensitive-attribute verification and resource resolution over the tenant-blind
 `replicant` CDC framework; it re-implements neither transport nor Ash's `multitenancy` DSL.
-Read `docs/CHARTER.md` next for mission, layering, scope and the effect-once model. Design work
+Read the [architecture guide](documentation/topics/about/architecture.md) for layering, scope, and the effect-once model. Design work
 reads the sibling `../replicant` checkout, whose `AGENTS.md` holds the logical replication
 contract; `ash_postgres` comes from Hex.
 
@@ -121,7 +121,7 @@ delivery (`sink_kind/0` + `handle_slot_origin/2`, ADR-0018) are live.
 **9. The install path generates host-owned code and never guesses (ADR-0024).**
 `mix ash_replicant.install` writes four host modules and NO connection, publication,
 source-identity or key material: a fresh install boots as a no-op, and an incomplete
-configuration raises (naming keys, never values); every refusal writes nothing. The README's
+configuration raises (naming keys, never values); every refusal writes nothing. The [installation guide](documentation/how-to/install.md)
 "Manual installation" block is test-tied to the installer output.
 
 **10. The 0.4.0 to 1.0.0 upgrade never infers checkpoint ownership.** `mix ash_replicant.upgrade
@@ -170,16 +170,8 @@ Never push `main` directly. Workflow and release-script changes go to the infras
 
 ## Development workflow
 
-The supported release foundation is Elixir 1.20.3 on Erlang/OTP 29 with Ash
-`>= 3.38.1 and < 4.0.0-0` (current lock 3.38.1) and Replicant
-`>= 2.1.0 and < 3.0.0-0` (current lock 2.1.0), plus
-AshOnetime `>= 1.3.2 and < 2.0.0-0` (current lock 1.5.0) and AshCloak
-`>= 0.4.0 and < 1.0.0-0` (current lock 0.4.0; releases below 0.4.0 carry
-CVE-2026-81319 and CVE-2026-81322 and are not admitted). The admitted pgoutput and pglogical decoder options pass through to Replicant
-(ADR-0026 and ADR-0027).
-
-Postgrex requires `~> 0.23` (current lock 0.23.0), matching Replicant 2.1.0.
-DBConnection requires `>= 2.10.3 and < 3.0.0-0` (current lock 2.10.3).
+The [compatibility guide](documentation/topics/about/compatibility.md) owns the
+supported runtime, dependency requirements, and current locks.
 
 Quick and the no-database qualification job install the exact runtime, fetch with
 `mix deps.get --check-locked`, and run `mix check --except ex_unit`. This gate checks

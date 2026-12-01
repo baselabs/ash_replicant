@@ -12,7 +12,7 @@ or a future maintainer needs them; the deliberation stays in untracked local des
 notes, the DECISION lands here.
 
 **Authoring rule:** ADRs are authored **on-touch**, by the slice that owns or changes the
-surface — never bulk-authored from testimony. The charter (`docs/CHARTER.md`) still holds
+surface — never bulk-authored from testimony. The [architecture guide](../../documentation/topics/about/architecture.md) holds
 the narrative "why"; an ADR is the tracked, per-decision record with code evidence.
 
 ## Records

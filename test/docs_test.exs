@@ -5,6 +5,11 @@
 defmodule AshReplicant.DocsTest do
   use ExUnit.Case, async: true
 
+  @destination_guide "documentation/topics/delivery/destination-boundary.md"
+  @install_guide "documentation/how-to/install.md"
+  @upgrade_guide "documentation/how-to/upgrade.md"
+  @diagnosis_guide "documentation/how-to/diagnose.md"
+
   @participant_example_start "<!-- ash-replicant-destination-participant-example:start -->"
   @participant_example_end "<!-- ash-replicant-destination-participant-example:end -->"
 
@@ -21,7 +26,7 @@ defmodule AshReplicant.DocsTest do
 
     assert File.read!("AGENTS.md") =~ "tenant-blind"
     assert File.read!("AGENTS.md") =~ "value-free"
-    assert File.exists?("docs/CHARTER.md")
+    assert File.exists?("documentation/topics/about/architecture.md")
   end
 
   test "ADR-0007 records the source-bound checkpoint decision and is indexed" do
@@ -89,22 +94,20 @@ defmodule AshReplicant.DocsTest do
   end
 
   test "published destination participant examples compile against the public API" do
-    for path <- ["README.md", "usage-rules.md"] do
-      source = extract_participant_example!(path)
-      compiled = Code.compile_string(source, path)
+    source = extract_participant_example!(@destination_guide)
+    compiled = Code.compile_string(source, @destination_guide)
 
-      assert compiled != [], "destination participant example compiled no modules: #{path}"
+    assert compiled != [], "destination participant example compiled no modules"
 
-      Enum.each(compiled, fn {module, _binary} ->
-        :code.purge(module)
-        :code.delete(module)
-      end)
-    end
+    Enum.each(compiled, fn {module, _binary} ->
+      :code.purge(module)
+      :code.delete(module)
+    end)
   end
 
   test "the published notifier wrapper example compiles AND routes through verification" do
-    source = extract_example!("usage-rules.md", @wrapper_example_start, @wrapper_example_end)
-    compiled = Code.compile_string(source, "usage-rules.md")
+    source = extract_example!(@destination_guide, @wrapper_example_start, @wrapper_example_end)
+    compiled = Code.compile_string(source, @destination_guide)
 
     assert compiled != [], "notifier wrapper example compiled no modules"
 
@@ -186,26 +189,22 @@ defmodule AshReplicant.DocsTest do
     readme = File.read!("README.md")
 
     assert readme =~ "mix igniter.install ash_replicant"
-    assert readme =~ "mix ash_replicant.install"
-    assert readme =~ "### Manual installation"
+    guide = File.read!(@install_guide)
+    assert guide =~ "mix ash_replicant.install"
+    assert guide =~ "### Manual installation"
 
-    # The tied-out block the installer's own test compares against. Exactly one,
-    # both markers present — an unclosed or duplicated block would silently
-    # narrow what the tie-out compares.
-    assert length(String.split(readme, "<!-- ash-replicant-manual-install-modules:start -->")) ==
+    assert length(String.split(guide, "<!-- ash-replicant-manual-install-modules:start -->")) ==
              2
 
-    assert length(String.split(readme, "<!-- ash-replicant-manual-install-modules:end -->")) == 2
+    assert length(String.split(guide, "<!-- ash-replicant-manual-install-modules:end -->")) == 2
 
-    # The refusals and the no-op-until-configured posture are the two facts an
-    # adopter must not have to discover by running it.
-    assert readme =~ "supervises *nothing* until you configure it"
-    assert readme =~ "It stops rather than guess."
-    assert readme =~ ~r/preserving\s+every existing formatter entry/
+    assert guide =~ "supervises *nothing* until you configure it"
+    assert guide =~ "The installer refuses ambiguous or invalid declarations."
+    assert guide =~ ~r/preserving\s+every existing formatter entry/
 
     usage = File.read!("usage-rules.md")
-    assert usage =~ "## Installing"
-    assert usage =~ "The installer refuses rather than guesses."
+    assert usage =~ "## Install and admit a pipeline"
+    assert usage =~ @install_guide
 
     agents = File.read!("AGENTS.md")
     assert agents =~ "The install path generates host-owned code and never guesses"
@@ -215,47 +214,45 @@ defmodule AshReplicant.DocsTest do
   end
 
   test "the published 0.4 to 1.0 upgrade path is the guarded package task" do
-    readme = File.read!("README.md")
-    usage = File.read!("usage-rules.md")
+    guide = File.read!(@upgrade_guide)
     adr = File.read!("docs/adr/0007-source-bound-checkpoint-effect-once.md")
     changelog = File.read!("CHANGELOG.md")
 
-    for content <- [readme, usage, adr, changelog] do
+    for content <- [guide, adr, changelog] do
       assert content =~ "mix ash_replicant.upgrade"
     end
 
-    assert usage =~ "ASH_REPLICANT_PIPELINES_STOPPED=1"
-    assert usage =~ "restore from backup or remain on 1.0"
-    assert usage =~ "never infers"
-    refute usage =~ "Capture each row's `(slot_name, commit_lsn)`"
-    refute readme =~ "then capture,\ndelete, migrate"
+    assert File.read!("README.md") =~ @upgrade_guide
+    assert File.read!("usage-rules.md") =~ @upgrade_guide
+    assert guide =~ "ASH_REPLICANT_PIPELINES_STOPPED=1"
+    assert guide =~ "restore from backup or remain on 1.0"
+    assert guide =~ "never infers"
+    refute guide =~ "Capture each row's `(slot_name, commit_lsn)`"
+    refute guide =~ "then capture,\ndelete, migrate"
   end
 
   test "the published docs carry the read-only diagnosis commands" do
-    readme = File.read!("README.md")
-    usage = File.read!("usage-rules.md")
+    guide = File.read!(@diagnosis_guide)
+    foundation = File.read!("documentation/topics/about/compatibility.md")
     agents = File.read!("AGENTS.md")
     changelog = File.read!("CHANGELOG.md")
 
-    for content <- [readme, usage, agents, changelog] do
+    for content <- [guide, agents, changelog] do
       assert content =~ "mix ash_replicant.preflight"
       assert content =~ "mix ash_replicant.doctor"
     end
 
     # The no-writes guarantee and its three legs are the first thing an
     # operator must be able to trust without reading the source.
-    assert readme =~ "performs no writes"
-    assert readme =~ "default_transaction_read_only"
+    assert guide =~ "performs no writes"
+    assert guide =~ "default_transaction_read_only"
 
     # Both public functions, and the honest node-local limit of runtime
     # readiness — a doc that implied otherwise would be the silent lie the
     # command exists to prevent.
-    for content <- [readme, usage] do
-      assert content =~ "AshReplicant.preflight/1"
-      assert content =~ "AshReplicant.doctor/1"
-    end
-
-    assert usage =~ "node-local"
+    assert guide =~ "AshReplicant.preflight/1"
+    assert guide =~ "AshReplicant.doctor/1"
+    assert guide =~ "node-local"
 
     # Every class the commands DISTINGUISH is named in the operator docs;
     # collapsing two of them in the code without noticing here would ship a
@@ -271,18 +268,18 @@ defmodule AshReplicant.DocsTest do
           "dependency_version_mismatch",
           "source_release_unsupported"
         ] do
-      assert readme =~ reason
+      assert guide =~ reason
     end
 
-    assert readme =~ "Activation and doctor refuse unsupported sources"
-    assert usage =~ "the source runs a PostgreSQL release outside 15–19"
+    assert foundation =~ "Activation and diagnosis use Replicant's source version check."
+    assert foundation =~ "| Source PostgreSQL | 15 through 19 | 15 |"
 
     # The exit-code contract is what a monitoring caller branches on.
     for code <- ["`0`", "`1`", "`2`", "`3`"] do
-      assert readme =~ code
+      assert guide =~ code
     end
 
-    assert readme =~ "--format json"
+    assert guide =~ "--format json"
     assert agents =~ "The read-only diagnosis surface never writes"
   end
 end

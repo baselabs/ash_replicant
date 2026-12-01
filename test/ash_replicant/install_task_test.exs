@@ -899,9 +899,9 @@ defmodule AshReplicant.InstallTaskTest do
     defp alias_name(other), do: other
 
     defp manual_block do
-      readme = File.read!("README.md")
+      guide = File.read!("documentation/how-to/install.md")
 
-      [_before, rest] = String.split(readme, @manual_start, parts: 2)
+      [_before, rest] = String.split(guide, @manual_start, parts: 2)
       [block, _after] = String.split(rest, @manual_end, parts: 2)
 
       block
@@ -910,7 +910,7 @@ defmodule AshReplicant.InstallTaskTest do
       |> String.trim_trailing("```")
     end
 
-    test "the README's manual block declares exactly what the installer generates" do
+    test "the installation guide's manual block declares exactly what the installer generates" do
       igniter = project() |> install() |> apply_igniter!()
 
       generated =

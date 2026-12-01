@@ -46,7 +46,7 @@ defmodule AshReplicant.MixProject do
       # to `plt_add_apps` pre-analyzes cloak so those external warnings resolve.
       dialyzer: [plt_add_apps: [:mix, :ex_unit, :cloak], plt_local_path: "priv/plts"],
       package: package(),
-      docs: docs(),
+      docs: &docs/0,
       name: "AshReplicant",
       source_url: @source_url,
       description:
@@ -126,6 +126,7 @@ defmodule AshReplicant.MixProject do
 
   defp aliases do
     [
+      "spark.cheat_sheets": ["spark.cheat_sheets --extensions AshReplicant.Resource"],
       "deps.audit": ["deps.unlock --check-unused", "hex.audit", "deps.audit"]
     ]
   end
@@ -135,7 +136,7 @@ defmodule AshReplicant.MixProject do
       maintainers: ["rjpalermo"],
       licenses: ["MIT"],
       files:
-        ~w(lib .formatter.exs mix.exs README.md LICENSE LICENSES/MIT.txt NOTICE NOTICE.license CHANGELOG.md usage-rules.md docs/adr/0027-postgresql-server-support.md),
+        ~w(lib .formatter.exs mix.exs README.md LICENSE LICENSES/MIT.txt NOTICE NOTICE.license CHANGELOG.md usage-rules.md documentation docs/adr/0027-postgresql-server-support.md),
       links: %{"GitHub" => @source_url, "Changelog" => "#{@source_url}/blob/main/CHANGELOG.md"}
     ]
   end
@@ -147,12 +148,65 @@ defmodule AshReplicant.MixProject do
       formatters: ["html", "markdown"],
       source_ref: "baselabs_ash_replicant-v#{@version}",
       extras: [
-        "README.md",
+        {"README.md", title: "Home"},
+        "documentation/tutorials/get-started.md",
+        "documentation/tutorials/ash-replicant-tour.livemd",
+        "documentation/topics/about/architecture.md",
+        "documentation/topics/about/compatibility.md",
+        "documentation/topics/delivery/effect-once.md",
+        "documentation/topics/delivery/checkpoints.md",
+        "documentation/topics/delivery/destination-boundary.md",
+        "documentation/topics/delivery/append-log.md",
+        "documentation/topics/delivery/logical-messages.md",
+        "documentation/topics/resources/tenancy-and-sensitive-data.md",
+        "documentation/topics/resources/scd2-history.md",
+        "documentation/topics/resources/snapshot-provenance.md",
+        "documentation/topics/operations/pipeline-admission.md",
+        "documentation/topics/operations/source-coverage.md",
+        "documentation/topics/operations/runtime-status.md",
+        "documentation/topics/operations/recovery-horizons.md",
+        "documentation/how-to/install.md",
+        "documentation/how-to/diagnose.md",
+        "documentation/how-to/recover.md",
+        "documentation/how-to/upgrade.md",
+        {"documentation/dsls/DSL-AshReplicant.Resource.md",
+         search_data: Spark.Docs.search_data_for(AshReplicant.Resource)},
         "usage-rules.md",
         "CHANGELOG.md",
-        "CONTRIBUTING.md",
         "LICENSE",
         "docs/adr/0027-postgresql-server-support.md"
+      ],
+      groups_for_extras: [
+        Tutorials: ~r"^documentation/tutorials/",
+        Overview: ~r"^documentation/topics/about/",
+        Delivery: ~r"^documentation/topics/delivery/",
+        Resources: ~r"^documentation/topics/resources/",
+        Operations: ~r"^documentation/topics/operations/",
+        "How-to": ~r"^documentation/how-to/",
+        Reference: ~r"^(documentation/dsls/|usage-rules\.md$)",
+        About: ["CHANGELOG.md", "LICENSE", "docs/adr/0027-postgresql-server-support.md"]
+      ],
+      groups_for_modules: [
+        Pipelines: [AshReplicant, AshReplicant.Pipeline, AshReplicant.PipelineOwner],
+        Resources: [
+          AshReplicant.Resource,
+          AshReplicant.Resource.Info,
+          AshReplicant.Checkpoint,
+          AshReplicant.Sink
+        ],
+        "Destination effects": [
+          AshReplicant.DestinationParticipant,
+          AshReplicant.Notifier,
+          AshReplicant.Snapshot.MarkSeen
+        ],
+        Operations: [
+          AshReplicant.Doctor,
+          AshReplicant.Doctor.Check,
+          AshReplicant.Doctor.Report,
+          AshReplicant.Error,
+          AshReplicant.Status,
+          AshReplicant.Telemetry
+        ]
       ]
     ]
   end

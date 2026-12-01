@@ -3534,7 +3534,7 @@ sys.exit(1)
         print(f"{label}: {'PASS' if ok else 'FAIL'} {name}")
 
     scope_ok("scope-docs-only-zero",
-             ["README.md", "docs/RECOVERY.md", "CHANGELOG.md"], [])
+             ["README.md", "documentation/how-to/recover.md", "CHANGELOG.md"], [])
     scope_ok("scope-guard-file-complete", [RESOLVER], resolver_expected)
     scope_ok("scope-named-test-complete", [T_TELEMETRY], telemetry_expected)
     scope_ok("scope-uncovered-lib-file-zero", ["lib/ash_replicant/status.ex"], [])

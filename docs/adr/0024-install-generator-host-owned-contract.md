@@ -43,7 +43,7 @@ what the generator produces creates two installation truths.
 4. Refusal decisions live in the Igniter-free `AshReplicant.Install` planner
    (`lib/ash_replicant/install.ex`) so each one carries a unit test; the Mix
    task only gathers facts and renders.
-5. The README's "Manual installation" block is tied to the installer's real
+5. The [installation guide](../../documentation/how-to/install.md)'s "Manual installation" block is tied to the installer's real
    output by tests
    (`test/ash_replicant/install_task_test.exs` asserts the block declares
    exactly what the installer generates; `test/docs_test.exs` asserts the

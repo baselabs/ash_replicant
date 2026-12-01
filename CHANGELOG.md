@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Reorganize the documentation into tutorials, topics, how-to guides, and the
+  generated resource DSL reference.
+
 ## [3.0.0] - 2026-12-01
 
 ### Breaking
@@ -53,7 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Suppress logs and Ecto query events for AshReplicant's own raw destination SQL.
   Ash action queries rely on the host Repo's `default_options/1`. AshOnetime 1.5.0
   direct SQL can still emit query parameters in Ecto telemetry. See
-  [Non-negotiable rules](usage-rules.md#non-negotiable-rules).
+  [diagnostic data protection](documentation/topics/resources/tenancy-and-sensitive-data.md#keep-diagnostics-free-of-row-values).
 - Refuse unknown, duplicate, and malformed configuration options with value-free diagnostics.
   Evaluate runtime sink configuration when the sink reads it and validate it against the same schema.
 - Report malformed `:recovery_horizon` shapes as a value-free `ArgumentError` naming

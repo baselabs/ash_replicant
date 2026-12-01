@@ -602,7 +602,8 @@ else
           mix igniter.install ash_replicant
 
       The manual, dependency-free equivalent is documented in the AshReplicant
-      README under "Manual installation".
+      installation guide under "Manual installation":
+      https://hexdocs.pm/ash_replicant/install.html#manual-installation
       """)
 
       exit({:shutdown, 1})
