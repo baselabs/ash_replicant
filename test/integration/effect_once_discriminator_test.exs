@@ -255,7 +255,6 @@ defmodule AshReplicant.EffectOnceDiscriminatorTest do
       AshReplicant.start_link(
         sink: AshReplicant.EffectOnceDiscriminatorTest.D1Sink,
         connection: Marquee.conn(),
-        slot_name: @slot,
         publication: @publication,
         source_identity: Marquee.source_identity(),
         go_forward_only: true

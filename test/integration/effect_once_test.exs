@@ -84,7 +84,6 @@ defmodule AshReplicant.EffectOnceTest do
       AshReplicant.start_link(
         sink: Marquee.Sink,
         connection: Marquee.conn(),
-        slot_name: @slot,
         publication: Marquee.publication(),
         source_identity: Marquee.source_identity(),
         go_forward_only: true

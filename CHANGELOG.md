@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preflight context AshOnetime stores using the protected resource's Ash tenant conversion.
 - Honor the AshPostgres Repo transaction hook for destination and checkpoint operations.
 - Refuse scalar-to-array and array-to-scalar source coverage mismatches during preflight.
-- Validate the same Replicant options in startup and doctor. Doctor handles nil connection parameters.
+- Validate the same Replicant options in startup and doctor. Explicit nil disables batch
+  delivery and go-forward mode. Doctor handles nil connection parameters.
 - Bulk-upsert eligible AshCloak snapshot rows with Ash encryption and preserve unchanged TOAST.
 - Suppress raw destination SQL logs and Ecto query events that carry query values.
 - Refuse unknown, duplicate, and malformed configuration options with value-free diagnostics.

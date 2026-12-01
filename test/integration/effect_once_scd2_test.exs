@@ -78,7 +78,6 @@ defmodule AshReplicant.EffectOnceScd2Test do
       AshReplicant.start_link(
         sink: Marquee.Scd2Sink,
         connection: Marquee.conn(),
-        slot_name: @slot,
         publication: Marquee.scd2_publication(),
         source_identity: Marquee.source_identity(),
         go_forward_only: true

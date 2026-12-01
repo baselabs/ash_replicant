@@ -183,15 +183,17 @@ defmodule AshReplicant.IdentifierQuotingTest do
     ref
   end
 
-  defp start(sink \\ QuoteMirrorSink) do
-    AshReplicant.start_link(
+  defp start_options(sink \\ QuoteMirrorSink) do
+    [
       sink: sink,
       connection: Marquee.conn(),
       publication: @publication,
       source_identity: Marquee.source_identity(),
       snapshot: true
-    )
+    ]
   end
+
+  defp start(sink \\ QuoteMirrorSink), do: AshReplicant.start_link(start_options(sink))
 
   defp mirror do
     Marquee.q!("SELECT id, note FROM \"QuoteOrders\" ORDER BY id").rows
@@ -223,6 +225,19 @@ defmodule AshReplicant.IdentifierQuotingTest do
     assert decoy() == [["decoy-seed", "must-survive-snapshot"]]
 
     refute_receive {:telemetry, ^ref, [:ash_replicant, :sink, :halted], _}, 0
+  end
+
+  for {key, value} <- [batch_delivery: nil, go_forward_only: nil, go_forward_only: :disabled] do
+    test "#{inspect({key, value})} reaches Replicant through start and Doctor" do
+      opts = Keyword.put(start_options(), unquote(key), unquote(value))
+
+      assert %{checks: checks} = AshReplicant.doctor(opts)
+      assert %{status: :pass} = Enum.find(checks, &(&1.name == :source_reachable))
+
+      ref = attach()
+      assert {:ok, _pid} = AshReplicant.start_link(opts)
+      assert_receive {:telemetry, ^ref, [:replicant, :connection, :slot_active], %{}}, 15_000
+    end
   end
 
   test "activation refuses a non-global context mirror truncate before creating a slot" do

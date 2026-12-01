@@ -18,25 +18,33 @@ defmodule AshReplicant.SourceSet do
   @removed_options [:tables, :allow_keyless_tables, :schema_check_interval]
 
   @table_set_type {:or, [:string, {:list, :string}]}
+  # Delegate the nested transport settings to Replicant.Config.
+  @transport_settings {:or, [{:list, :any}, {:in, [nil]}]}
   @transport_options [
     connection: [
-      type: :non_empty_keyword_list,
+      type: {:list, :any},
       required: true,
       doc: "Postgrex connection options for the source."
     ],
     publication: [type: @table_set_type, doc: "One or more pgoutput publications."],
     decoder: [type: {:in, [:pgoutput, :pglogical]}, doc: "Defaults to pgoutput."],
     replication_sets: [type: @table_set_type, doc: "One or more pglogical replication sets."],
-    go_forward_only: [type: :boolean, doc: "Declare a go-forward start without a backfill."],
+    go_forward_only: [
+      type: :any,
+      doc: "Set to true to start go-forward without a backfill. Other values are false."
+    ],
     snapshot: [
-      type: {:or, [:boolean, :keyword_list]},
+      type: {:or, [:boolean, {:list, :any}]},
       doc: "V1 snapshot flag or incremental snapshot options."
     ],
     messages: [type: :boolean, doc: "Enable logical messages on a message-capable sink."],
-    batch_delivery: [type: :keyword_list, doc: "Sink-owned Replicant batch delivery options."],
+    batch_delivery: [
+      type: @transport_settings,
+      doc: "Sink-owned Replicant batch delivery options. Nil disables batching."
+    ],
     streaming: [
-      type: {:or, [:keyword_list, {:in, [nil]}]},
-      doc: "Replicant in-flight transaction streaming options."
+      type: @transport_settings,
+      doc: "Replicant in-flight transaction streaming options. Nil disables streaming."
     ],
     max_inflight_lag: [type: :pos_integer, doc: "Maximum in-flight WAL byte lag."],
     max_command_retries: [type: :non_neg_integer, doc: "Replication command retry budget."],
