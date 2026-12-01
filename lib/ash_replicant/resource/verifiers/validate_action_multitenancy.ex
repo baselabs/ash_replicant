@@ -28,6 +28,7 @@ defmodule AshReplicant.Resource.Verifiers.ValidateActionMultitenancy do
   use Spark.Dsl.Verifier
 
   alias Ash.Resource.Info, as: AshInfo
+  alias AshReplicant.Resource.Verifiers
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -93,6 +94,7 @@ defmodule AshReplicant.Resource.Verifiers.ValidateActionMultitenancy do
     DslError.exception(
       module: Verifier.get_persisted(dsl_state, :module),
       path: [:actions, action.name],
+      location: Verifiers.location(dsl_state, [:actions, action.name]),
       message:
         "the sink-selected action #{inspect(action.name)} declares " <>
           "`multitenancy #{inspect(action.multitenancy)}`, which makes Ash IGNORE the per-row " <>

@@ -49,6 +49,7 @@ defmodule AshReplicant.Resource.Verifiers.ValidateMultitenancy do
   use Spark.Dsl.Verifier
 
   alias Ash.Resource.Info, as: AshInfo
+  alias AshReplicant.Resource.Verifiers
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -78,24 +79,24 @@ defmodule AshReplicant.Resource.Verifiers.ValidateMultitenancy do
   end
 
   defp do_verify(dsl_state, attr) do
-    module = Verifier.get_persisted(dsl_state, :module)
     sensitive = Verifier.get_option(dsl_state, [:replicant], :sensitive, [])
     skip = Verifier.get_option(dsl_state, [:replicant], :skip, [])
     declared = Enum.find(Verifier.get_entities(dsl_state, [:attributes]), &(&1.name == attr))
 
-    with :ok <- not_sensitive(module, attr, sensitive),
-         :ok <- not_skipped(module, attr, skip),
-         :ok <- declared_non_binary(module, attr, declared) do
-      requires_multitenancy(module, attr, dsl_state)
+    with :ok <- not_sensitive(dsl_state, attr, sensitive),
+         :ok <- not_skipped(dsl_state, attr, skip),
+         :ok <- declared_non_binary(dsl_state, attr, declared) do
+      requires_multitenancy(dsl_state, attr)
     end
   end
 
-  defp not_sensitive(module, attr, sensitive) do
+  defp not_sensitive(dsl_state, attr, sensitive) do
     if attr in sensitive do
       {:error,
        DslError.exception(
-         module: module,
+         module: Verifier.get_persisted(dsl_state, :module),
          path: [:replicant, :tenant_attribute],
+         location: Verifiers.location(dsl_state, [:replicant, :tenant_attribute]),
          message:
            "the tenant_attribute #{inspect(attr)} must not be classified `sensitive`: the " <>
              "discriminator is a plaintext selector Ash injects as a filter and force-set, and " <>
@@ -106,12 +107,13 @@ defmodule AshReplicant.Resource.Verifiers.ValidateMultitenancy do
     end
   end
 
-  defp not_skipped(module, attr, skip) do
+  defp not_skipped(dsl_state, attr, skip) do
     if attr in skip do
       {:error,
        DslError.exception(
-         module: module,
+         module: Verifier.get_persisted(dsl_state, :module),
          path: [:replicant, :tenant_attribute],
+         location: Verifiers.location(dsl_state, [:replicant, :tenant_attribute]),
          message:
            "the tenant_attribute #{inspect(attr)} must not be listed in `skip`: a skipped " <>
              "discriminator is never written, so the tenant filter matches nothing " <>
@@ -122,23 +124,25 @@ defmodule AshReplicant.Resource.Verifiers.ValidateMultitenancy do
     end
   end
 
-  defp declared_non_binary(module, attr, nil) do
+  defp declared_non_binary(dsl_state, attr, nil) do
     {:error,
      DslError.exception(
-       module: module,
+       module: Verifier.get_persisted(dsl_state, :module),
        path: [:replicant, :tenant_attribute],
+       location: Verifiers.location(dsl_state, [:replicant, :tenant_attribute]),
        message:
          "the tenant_attribute #{inspect(attr)} must be a declared attribute on the mirror " <>
            "resource; an undeclared discriminator cannot be resolved or force-set, so it fails closed."
      )}
   end
 
-  defp declared_non_binary(module, attr, declared) do
+  defp declared_non_binary(dsl_state, attr, declared) do
     if Ash.Type.storage_type(declared.type, declared.constraints) == :binary do
       {:error,
        DslError.exception(
-         module: module,
+         module: Verifier.get_persisted(dsl_state, :module),
          path: [:replicant, :tenant_attribute],
+         location: Verifiers.location(dsl_state, [:replicant, :tenant_attribute]),
          message:
            "the tenant_attribute #{inspect(attr)} must not be binary-storage-typed: the " <>
              "discriminator is a plaintext comparator; a tag/base64 discriminator would scope " <>
@@ -156,14 +160,15 @@ defmodule AshReplicant.Resource.Verifiers.ValidateMultitenancy do
   # Shared by both tenant-source arms (attribute and mfa): the fail-open is identical.
   defp multitenancy_declared?(dsl_state), do: not is_nil(AshInfo.multitenancy_strategy(dsl_state))
 
-  defp requires_multitenancy(module, attr, dsl_state) do
+  defp requires_multitenancy(dsl_state, attr) do
     if multitenancy_declared?(dsl_state) do
       :ok
     else
       {:error,
        DslError.exception(
-         module: module,
+         module: Verifier.get_persisted(dsl_state, :module),
          path: [:replicant, :tenant_attribute],
+         location: Verifiers.location(dsl_state, [:replicant, :tenant_attribute]),
          message:
            "the tenant_attribute #{inspect(attr)} requires an Ash `multitenancy` block on this " <>
              "resource (typically `strategy :attribute`, `attribute #{inspect(attr)}`): the sink " <>
@@ -182,6 +187,7 @@ defmodule AshReplicant.Resource.Verifiers.ValidateMultitenancy do
        DslError.exception(
          module: Verifier.get_persisted(dsl_state, :module),
          path: [:replicant, :tenant_mfa],
+         location: Verifiers.location(dsl_state, [:replicant, :tenant_mfa]),
          message:
            "`tenant_mfa` requires an Ash `multitenancy` block on this resource (typically " <>
              "`strategy :context`): the sink passes the mfa-resolved per-row tenant to Ash as the " <>
@@ -233,6 +239,7 @@ defmodule AshReplicant.Resource.Verifiers.ValidateMultitenancy do
     DslError.exception(
       module: Verifier.get_persisted(dsl_state, :module),
       path: [:multitenancy, :attribute],
+      location: Verifiers.location(dsl_state, [:multitenancy, :attribute]),
       message:
         "the multitenancy `attribute` #{inspect(attr)} #{reason}: under `strategy :attribute` Ash " <>
           "force-sets it to the plaintext tenant on write and filters reads on it, so a " <>

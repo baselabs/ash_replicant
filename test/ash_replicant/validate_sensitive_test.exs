@@ -43,6 +43,8 @@ defmodule AshReplicant.ValidateSensitiveTest do
       end
 
     assert err.message =~ "sensitive source column"
+    assert :erl_anno.file(err.location) |> to_string() == __ENV__.file
+    assert Exception.message(err) =~ "defined in"
   end
 
   test "a skipped sensitive column compiles clean (green control)" do

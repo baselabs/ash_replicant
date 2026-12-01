@@ -53,6 +53,8 @@ defmodule AshReplicant.ValidateActionMultitenancyTest do
       end
 
     assert err.message =~ "bypass"
+    assert :erl_anno.file(err.location) |> to_string() == __ENV__.file
+    assert Exception.message(err) =~ "defined in"
   end
 
   test "a :bypass_all primary destroy action on a multitenant resource fails closed (tripwire)" do

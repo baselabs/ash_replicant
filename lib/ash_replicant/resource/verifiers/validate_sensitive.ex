@@ -25,6 +25,7 @@ defmodule AshReplicant.Resource.Verifiers.ValidateSensitive do
   """
   use Spark.Dsl.Verifier
 
+  alias AshReplicant.Resource.Verifiers
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -37,7 +38,6 @@ defmodule AshReplicant.Resource.Verifiers.ValidateSensitive do
   end
 
   defp do_verify(dsl_state, sensitive) do
-    module = Verifier.get_persisted(dsl_state, :module)
     skip = Verifier.get_option(dsl_state, [:replicant], :skip, [])
     by_name = Map.new(Verifier.get_entities(dsl_state, [:attributes]), &{&1.name, &1})
     cloak_attrs = cloak_attributes(dsl_state)
@@ -49,8 +49,9 @@ defmodule AshReplicant.Resource.Verifiers.ValidateSensitive do
       name ->
         {:error,
          DslError.exception(
-           module: module,
+           module: Verifier.get_persisted(dsl_state, :module),
            path: [:replicant, :sensitive],
+           location: Verifiers.location(dsl_state, [:replicant, :sensitive]),
            message:
              "sensitive source column #{inspect(name)} must map to an AshCloak-encrypted " <>
                "attribute or a binary-storage attribute, or be listed in `skip`. A sensitive " <>

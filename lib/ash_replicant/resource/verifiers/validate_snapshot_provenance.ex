@@ -61,6 +61,7 @@ defmodule AshReplicant.Resource.Verifiers.ValidateSnapshotProvenance do
 
   alias Ash.Resource.Info, as: AshInfo
   alias AshReplicant.Snapshot.MarkSeen
+  alias AshReplicant.Resource.Verifiers
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -441,6 +442,7 @@ defmodule AshReplicant.Resource.Verifiers.ValidateSnapshotProvenance do
     DslError.exception(
       module: Verifier.get_persisted(dsl_state, :module),
       path: path,
+      location: Verifiers.location(dsl_state, path),
       message: message
     )
   end

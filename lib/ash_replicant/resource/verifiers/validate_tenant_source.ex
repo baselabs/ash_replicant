@@ -20,6 +20,7 @@ defmodule AshReplicant.Resource.Verifiers.ValidateTenantSource do
   use Spark.Dsl.Verifier
 
   alias Ash.Resource.Info, as: AshInfo
+  alias AshReplicant.Resource.Verifiers
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -30,6 +31,7 @@ defmodule AshReplicant.Resource.Verifiers.ValidateTenantSource do
        DslError.exception(
          module: Verifier.get_persisted(dsl_state, :module),
          path: [:replicant],
+         location: Verifiers.location(dsl_state, [:replicant]),
          message:
            "this resource declares non-global Ash multitenancy but no `replicant` tenant " <>
              "source: declare a `tenant_attribute` or `tenant_mfa` so the sink can resolve the " <>
