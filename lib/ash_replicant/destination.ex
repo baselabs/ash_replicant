@@ -1736,7 +1736,7 @@ defmodule AshReplicant.Destination do
     # A NIL TABLE is itself a misconfiguration (table-less/polymorphic
     # resources cannot back a mirror): admission rejects it rather than
     # deferring to the effect-time raise (cross-vendor finding). A nil SCHEMA
-    # is legitimate (defaults to "public") and drops out of the scan.
+    # is legitimate (the table is unqualified) and drops out of the scan.
     table = AshPostgres.DataLayer.Info.table(resource)
 
     identifiers = Enum.reject(identifiers, &is_nil/1)

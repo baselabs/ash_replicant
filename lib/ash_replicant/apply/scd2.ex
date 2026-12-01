@@ -12,7 +12,6 @@ defmodule AshReplicant.Apply.Scd2 do
   raising op is scrubbed to a structural reason.
   """
 
-  alias AshPostgres.DataLayer.Info, as: PGInfo
   alias AshReplicant.Apply.Context
   alias AshReplicant.{Error, Resolver, Sql}
   alias AshReplicant.Resource.Info
@@ -106,8 +105,6 @@ defmodule AshReplicant.Apply.Scd2 do
   # only declared columns set. Mirrors the :mirror raw DELETE trust boundary (operator-trust
   # quoted idents, VALUES parameterized, no row values).
   defp close_all(config, resource, lsn, ts) do
-    schema = PGInfo.schema(resource) || "public"
-    table = PGInfo.table(resource)
     to_lsn = column(resource, Info.replicant_history_valid_to_lsn_attribute!(resource))
 
     {sets, params} =
@@ -122,9 +119,7 @@ defmodule AshReplicant.Apply.Scd2 do
 
     config.repo.query!(
       "UPDATE " <>
-        Sql.quote_identifier(schema) <>
-        "." <>
-        Sql.quote_identifier(table) <>
+        Sql.destination_table(resource) <>
         " SET " <>
         sets <>
         " WHERE " <> Sql.quote_identifier(to_lsn) <> " IS NULL",
@@ -135,13 +130,8 @@ defmodule AshReplicant.Apply.Scd2 do
   end
 
   defp mirror_wipe(config, resource) do
-    schema = PGInfo.schema(resource) || "public"
-    table = PGInfo.table(resource)
 
-    config.repo.query!(
-      "DELETE FROM " <> Sql.quote_identifier(schema) <> "." <> Sql.quote_identifier(table),
-      []
-    )
+    config.repo.query!("DELETE FROM " <> Sql.destination_table(resource))
 
     :ok
   end

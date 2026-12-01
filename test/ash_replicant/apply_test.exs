@@ -370,6 +370,23 @@ defmodule AshReplicant.ApplyTest do
     end
   end
 
+  test "mirror truncate follows the search path when the resource has no schema" do
+    TestRepo.query!(~s|CREATE TABLE public."ord""ers" (id text primary key)|)
+    TestRepo.query!(~s|CREATE TEMP TABLE "ord""ers" (id text primary key)|)
+    TestRepo.query!(~s|INSERT INTO public."ord""ers" VALUES ('public')|)
+    TestRepo.query!(~s|INSERT INTO pg_temp."ord""ers" VALUES ('search_path')|)
+
+    config = %{
+      resolver_index: %{{"public", "embedded_quote_src"} => EmbeddedQuoteTruncate},
+      repo: TestRepo,
+      authorize?: false
+    }
+
+    assert :ok = Apply.apply_change(config, change(:truncate, "embedded_quote_src", nil))
+    assert TestRepo.query!(~s|SELECT count(*) FROM public."ord""ers"|).rows == [[1]]
+    assert TestRepo.query!(~s|SELECT count(*) FROM pg_temp."ord""ers"|).rows == [[0]]
+  end
+
   test "mirror truncate only deletes rows on the bound destination Repo" do
     alias AshReplicant.Destination
     alias AshReplicant.Test.DynamicDestination

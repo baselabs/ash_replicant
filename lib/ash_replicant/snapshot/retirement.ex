@@ -39,7 +39,6 @@ defmodule AshReplicant.Snapshot.Retirement do
 
   require Ash.Query
 
-  alias AshPostgres.DataLayer.Info, as: PGInfo
   alias AshReplicant.Apply.Context
   alias AshReplicant.Apply.Scd2
   alias AshReplicant.{Error, Sql}
@@ -114,8 +113,6 @@ defmodule AshReplicant.Snapshot.Retirement do
   # resource DSL and route through the one quoting home, never from a row value,
   # and no value is interpolated.
   defp attribute_scopes!(config, resource) do
-    schema = PGInfo.schema(resource) || "public"
-    table = PGInfo.table(resource)
     attribute = Ash.Resource.Info.multitenancy_attribute(resource)
     column = column_name(resource, attribute)
     quoted = Sql.quote_identifier(column)
@@ -125,8 +122,7 @@ defmodule AshReplicant.Snapshot.Retirement do
         "SELECT DISTINCT " <>
           quoted <>
           " FROM " <>
-          Sql.quote_identifier(schema) <>
-          "." <> Sql.quote_identifier(table) <> " WHERE " <> quoted <> " IS NOT NULL",
+          Sql.destination_table(resource) <> " WHERE " <> quoted <> " IS NOT NULL",
         []
       )
 

@@ -11,7 +11,6 @@ defmodule AshReplicant.Apply do
   lazy single-pass Enumerable, so the caller iterates it exactly once.
   """
 
-  alias AshPostgres.DataLayer.Info, as: PGInfo
   alias AshReplicant.Append
   alias AshReplicant.Apply.Context
   alias AshReplicant.Apply.Scd2
@@ -140,14 +139,7 @@ defmodule AshReplicant.Apply do
         # documents and avoids. Delete on the mirror's own table inside the sink
         # transaction; the schema/table come from the resource DSL (operator trust
         # boundary), never a row value, and idents are quoted.
-        pg_schema = PGInfo.schema(resource) || "public"
-        pg_table = PGInfo.table(resource)
-
-        config.repo.query!(
-          "DELETE FROM " <>
-            Sql.quote_identifier(pg_schema) <> "." <> Sql.quote_identifier(pg_table),
-          []
-        )
+        config.repo.query!("DELETE FROM " <> Sql.destination_table(resource))
 
         :ok
 

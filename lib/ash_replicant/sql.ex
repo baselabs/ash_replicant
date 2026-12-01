@@ -17,6 +17,21 @@ defmodule AshReplicant.Sql do
 
   alias AshReplicant.Error
 
+  @doc false
+  @spec destination_table(module()) :: binary()
+  def destination_table(resource) do
+    if Ash.Resource.Info.multitenancy_strategy(resource) == :context do
+      raise Error.exception(reason: :config_invalid, shape: "context_table")
+    end
+
+    table = AshPostgres.DataLayer.Info.table(resource)
+
+    case AshPostgres.DataLayer.Info.schema(resource) do
+      nil -> quote_identifier(table)
+      schema -> quote_identifier(schema) <> "." <> quote_identifier(table)
+    end
+  end
+
   @doc """
   Quotes one SQL identifier, doubling embedded double quotes (the
   PG-canonical escape).

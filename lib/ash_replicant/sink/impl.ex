@@ -21,7 +21,6 @@ defmodule AshReplicant.Sink.Impl do
   reads into the graph — the same trust model as `tenant_mfa`.
   """
 
-  alias AshPostgres.DataLayer.Info, as: PGInfo
 
   alias AshReplicant.{
     Append,
@@ -215,16 +214,12 @@ defmodule AshReplicant.Sink.Impl do
   # statically addressable here.
   defp max_appended_lsn(config, resource) do
     names = Info.append_attributes(resource)
-    schema = PGInfo.schema(resource) || "public"
-    table = PGInfo.table(resource)
 
     sql =
       "SELECT max(" <>
         Sql.quote_identifier(column(resource, names.commit_lsn)) <>
         ") FROM " <>
-        Sql.quote_identifier(schema) <>
-        "." <>
-        Sql.quote_identifier(table) <>
+        Sql.destination_table(resource) <>
         " WHERE " <>
         Sql.quote_identifier(column(resource, names.source_system)) <>
         " = $1 AND " <>
