@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Run destination SQL against the admitted dynamic Repo instance.
 - Resolve destination tables without a declared schema through the Repo search path.
   Tenant-blind SQL refuses context-multitenant targets.
+- Resolve stored attribute tenant discriminators with Ash before snapshot retirement.
 
 ## [2.1.0] - 2026-11-29
 

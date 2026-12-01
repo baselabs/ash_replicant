@@ -155,7 +155,13 @@ defmodule AshReplicant.Test.SnapTenantOrder do
   multitenancy do
     strategy :attribute
     attribute :org_id
+    parse_attribute {__MODULE__, :store_tenant, []}
+    tenant_from_attribute {__MODULE__, :load_tenant, []}
   end
+
+  def store_tenant(tenant), do: "stored:" <> tenant
+  def load_tenant("stored:" <> tenant), do: tenant
+  def load_tenant(_other), do: nil
 
   actions do
     defaults [:read, :destroy, create: :*, update: :*]

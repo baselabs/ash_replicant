@@ -18,9 +18,8 @@ defmodule AshReplicant.Snapshot.Retirement do
     * **no multitenancy, or `global? true`** — one scoped pass (`tenant: nil`);
     * **`strategy :attribute`** — `SELECT DISTINCT` over the verifier-approved
       plaintext, non-sensitive discriminator through the admitted Repo. The
-      column enumerates itself, so this is complete by construction and needs
-      no host cooperation. It is a READ; every retirement WRITE still goes
-      through the host action with `tenant:` set;
+      column enumerates itself. Ash's `tenant_from_attribute` converts each stored
+      discriminator before the host retire action receives it as `tenant:`;
     * **`strategy :context`** — there is no discriminator column, so the host's
       declared `snapshot_tenant_scope_action` is the authority. A missing,
       raising, or malformed enumeration fails CLOSED rather than retiring under
@@ -56,10 +55,9 @@ defmodule AshReplicant.Snapshot.Retirement do
     _final_ordinal =
       config
       |> managed_resources()
-      |> Enum.reduce(0, fn resource, ordinal ->
-        config
-        |> scopes!(resource)
-        |> Enum.reduce(ordinal, fn tenant, ordinal ->
+      |> Enum.map(fn resource -> {resource, scopes!(config, resource)} end)
+      |> Enum.reduce(0, fn {resource, scopes}, ordinal ->
+        Enum.reduce(scopes, ordinal, fn tenant, ordinal ->
           retire_scope!(config, resource, tenant, attempt, snapshot_lsn, ordinal)
           ordinal + 1
         end)
@@ -126,7 +124,14 @@ defmodule AshReplicant.Snapshot.Retirement do
         []
       )
 
-    validate_scopes!(resource, Enum.map(rows, &List.first/1))
+    {module, function, args} = Ash.Resource.Info.multitenancy_tenant_from_attribute(resource)
+
+    scopes =
+      Enum.map(rows, fn [value] ->
+        if present?(value), do: apply(module, function, [value | args])
+      end)
+
+    validate_scopes!(resource, scopes)
   rescue
     e in AshReplicant.Error -> reraise e, __STACKTRACE__
     # A catalog or connection fault leaves the scope list UNKNOWN, and an
@@ -134,6 +139,8 @@ defmodule AshReplicant.Snapshot.Retirement do
     # rescue body: this CONVERTS an arbitrary fault into a new value-free
     # structural error, it is not a lost-stacktrace re-raise of the original.
     _e -> raise_scope_incomplete(resource)
+  catch
+    _, _ -> raise_scope_incomplete(resource)
   end
 
   defp declared_scopes!(config, resource) do
@@ -161,6 +168,8 @@ defmodule AshReplicant.Snapshot.Retirement do
     # Same conversion as above: a raising host enumerator says nothing about
     # which scopes are retained, so completion must not proceed on a guess.
     _e -> raise_scope_incomplete(resource)
+  catch
+    _, _ -> raise_scope_incomplete(resource)
   end
 
   # A blank or nil scope is the fail-open shape Ash treats as "no tenant": one
@@ -168,7 +177,7 @@ defmodule AshReplicant.Snapshot.Retirement do
   # rows. Reject the whole enumeration rather than filter it — a list carrying a
   # bad entry is evidence the enumerator is wrong, not that one scope is absent.
   defp validate_scopes!(resource, scopes) do
-    if Enum.all?(scopes, &present?/1) do
+    if Enum.all?(scopes, &(present?(&1) and present?(Ash.ToTenant.to_tenant(&1, resource)))) do
       Enum.uniq(scopes)
     else
       raise_scope_incomplete(resource)

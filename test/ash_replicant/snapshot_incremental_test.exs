@@ -399,7 +399,7 @@ defmodule AshReplicant.SnapshotIncrementalTest do
              error?: false
            ) == nil
 
-    assert %SnapTenantOrder{org_id: "org-b"} =
+    assert %SnapTenantOrder{org_id: "stored:org-b"} =
              Ash.get!(SnapTenantOrder, "tenant-row", tenant: "org-b", authorize?: false)
   end
 

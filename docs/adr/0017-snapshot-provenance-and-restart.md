@@ -165,6 +165,8 @@ or LSN, and commits complete state in the same transaction.
 
 Attribute multitenancy enumerates distinct values of the verifier-approved
 plaintext, non-sensitive destination discriminator through the admitted Repo.
+Each discriminator is converted through Ash's `tenant_from_attribute` and the
+full scope list is validated before any retirement action runs.
 Context multitenancy requires an admitted authoritative host read action that
 enumerates all retained contexts, including a tenant wholly absent from the
 source attempt. Every retirement write invokes the host destroy or close action

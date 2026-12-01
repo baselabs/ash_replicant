@@ -149,7 +149,7 @@ defmodule AshReplicant.SnapshotTenantScopeTest do
         record: %{"id" => id, "org_id" => org, "note" => "n"}
       }
 
-    test "every distinct discriminator value is swept, including one absent from the source" do
+    test "retirement inverts stored discriminators for destination-only tenants" do
       for org <- ["org_a", "org_b", "org_c"] do
         Ash.create!(SnapTenantOrder, %{id: "stale_#{org}", org_id: org, note: "old"},
           action: :create,
@@ -173,16 +173,15 @@ defmodule AshReplicant.SnapshotTenantScopeTest do
                "tenant #{org} was not enumerated"
       end
 
-      assert %SnapTenantOrder{} =
+      assert %SnapTenantOrder{org_id: "stored:org_a"} =
                Ash.get!(SnapTenantOrder, "keep", tenant: "org_a", authorize?: false)
     end
 
-    test "a scope enumeration carrying a blank tenant fails closed" do
-      # A blank discriminator is the fail-open shape Ash treats as NO tenant: a
-      # retirement pass under it would run TENANT-BLIND over every tenant's rows.
+    test "a stored discriminator that maps to a blank tenant fails closed" do
+      # The stored discriminator itself is present. Its inverse is blank.
       TestRepo.query!(
         "INSERT INTO snap_tenant_orders (id, org_id, note) VALUES ($1, $2, $3)",
-        ["blank", "  ", "old"]
+        ["blank", "stored:  ", "old"]
       )
 
       assert :ok =
