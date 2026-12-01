@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.DeliveryRunTest do
   @moduledoc """
   The V1 delivery-run id (S02, ADR-0017): one 256-bit random id per

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 1. Multitenancy is fail-closed; a declared tenant source requires a multitenancy block
 
 Date: 2026-07-14

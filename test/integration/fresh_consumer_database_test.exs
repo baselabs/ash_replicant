@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 Code.require_file("../../scripts/fresh_consumer_database.exs", __DIR__)
 
 defmodule AshReplicant.FreshConsumerDatabaseTest do

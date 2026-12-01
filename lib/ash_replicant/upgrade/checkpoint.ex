@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Upgrade.Checkpoint.Error do
   @moduledoc """
   A value-free structural refusal from the checkpoint upgrade boundary.

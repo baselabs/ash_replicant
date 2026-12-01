@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.DynamicDestinationBindingTest do
   @moduledoc """
   Cross-vendor REL02 finding (codex peer, CONFIRMED): the tombstone and

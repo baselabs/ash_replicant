@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 set -euo pipefail
 
 # Exercise the qualified Hex archive in a scratch Mix project against real logical WAL.

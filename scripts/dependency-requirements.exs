@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 Code.require_file(Path.expand("../lib/ash_replicant/dependency_requirements.ex", __DIR__))
 
 Code.require_file(Path.join(__DIR__, "dependency_lanes.exs"))

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.ScrubBoundaryTest do
   @moduledoc """
   U3/D3 — the completed value-free boundary. `rescue` does not catch `throw`/`

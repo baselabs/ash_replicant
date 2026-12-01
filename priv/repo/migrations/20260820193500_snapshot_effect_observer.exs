@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.TestRepo.Migrations.SnapshotEffectObserver do
   @moduledoc """
   Hand-authored (NOT `mix ash.codegen`) test scaffolding for S02 / ADR-0017.

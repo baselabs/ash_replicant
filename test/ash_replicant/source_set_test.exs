@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.SourceSetTest do
   @moduledoc """
   The decoder-scoped source table-set admission (ADR-0009 upstream / ADR-0026

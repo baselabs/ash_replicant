@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.AppendLogTest do
   @moduledoc """
   The append-log pipeline end to end over real PostgreSQL logical replication

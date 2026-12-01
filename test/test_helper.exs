@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 alias AshReplicant.Test.{DecoderSource, PG}
 
 decoder_excludes =

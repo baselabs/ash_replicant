@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 18. Append-log delivery is an exclusive host-owned sink
 
 Date: 2026-08-19

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.StatusTest do
   @moduledoc """
   O02 (issue #12): the one state model's DERIVATION — precedence, the public

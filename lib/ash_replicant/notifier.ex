@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Notifier do
   @moduledoc """
   The verified wrapper an Ash notifier must use to carry a dependency pre-load

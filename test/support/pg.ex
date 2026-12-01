@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.PG do
   @moduledoc "Live-PostgreSQL gating, the committing-sandbox switch, and a condition poller for the integration marquee."
 

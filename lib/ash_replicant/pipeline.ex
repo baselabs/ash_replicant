@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Pipeline do
   @module_type {:custom, AshReplicant.Options, :module_name, []}
   @macro_options [

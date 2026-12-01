@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 13. Sensitive type-shape classification: AshCloak ∪ binary storage ∪ `skip`
 
 Date: 2026-08-18

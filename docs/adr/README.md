@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # Architecture Decision Records
 
 Product-shaping decisions for `ash_replicant`, one file per decision (Nygard format:

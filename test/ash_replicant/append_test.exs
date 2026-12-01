@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.AppendTest do
   @moduledoc """
   The append-log delivery path (ADR-0018): operation shapes, atomic identity,

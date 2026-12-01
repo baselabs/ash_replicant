@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Scd2ApplyTest do
   use AshReplicant.DataCase, async: false
   @moduletag :integration

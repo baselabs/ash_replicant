@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 24. The install generator writes host-owned code and never guesses
 
 Date: 2026-09-28 (authored on documentation reconciliation; the decision

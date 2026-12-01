@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 # Exercise the collector with real shell commands and their exit statuses.
 set -euo pipefail
 cd "$(dirname "$0")/.."

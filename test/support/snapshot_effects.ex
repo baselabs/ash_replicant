@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.SnapshotEffects do
   @moduledoc """
   Reader for the append-only business-effect observer installed by the

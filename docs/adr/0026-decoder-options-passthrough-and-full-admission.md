@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 26. Replicant 1.4 decoder options: full pass-through AND full admission
 
 Date: 2026-10-01 (the Replicant 1.4.0 sibling upgrade; amended the same day,

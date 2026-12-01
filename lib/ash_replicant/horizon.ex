@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Horizon do
   @moduledoc """
   The recovery-horizon classification home (O03, ADR-0022): ONE body consumed

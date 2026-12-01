@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Resource.Verifiers.ValidateSnapshotProvenance do
   @moduledoc """
   Compile-verifier for `replicant do snapshot_provenance true end` (surfaced as

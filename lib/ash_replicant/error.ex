@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Error do
   @moduledoc """
   Value-free error for the sink boundary. Carries structure only — a reason atom,

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.DoctorRunTest do
   @moduledoc """
   The end-to-end shape of a diagnosis run: option admission (and its own exit

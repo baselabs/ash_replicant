@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 spark_locals_without_parens = [
   append_action: 1,
   append_attempt_attribute: 1,
@@ -35,9 +39,12 @@ spark_locals_without_parens = [
   upsert_identity: 1
 ]
 
+# Spark generates section options. Keep the section macro itself in the export.
+replicant_locals_without_parens = [replicant: 1] ++ spark_locals_without_parens
+
 [
   import_deps: [:ash, :ash_postgres, :ash_cloak],
-  inputs: ["{mix,.formatter}.exs", "{config,lib,test}/**/*.{ex,exs}", "scripts/*.exs"],
-  locals_without_parens: spark_locals_without_parens,
-  export: [locals_without_parens: spark_locals_without_parens ++ [replicant: 1]]
+  inputs: ["{mix,.check,.formatter}.exs", "{config,lib,test}/**/*.{ex,exs}", "scripts/*.exs"],
+  locals_without_parens: replicant_locals_without_parens,
+  export: [locals_without_parens: replicant_locals_without_parens]
 ]

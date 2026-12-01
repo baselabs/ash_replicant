@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.CheckpointIdentitySkipOrder do
   @moduledoc false
   # Minimal deterministic fixture for the classifier matrix: one relation with a

@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 # bump-version NEW_VERSION — the routine release-surface bump in one command.
 #
 # Updates the release version in the package and docs:

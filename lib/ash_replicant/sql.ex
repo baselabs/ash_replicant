@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Sql do
   @moduledoc """
   The ONE home for quoting config-shaped SQL identifiers (U3/D4). Every raw

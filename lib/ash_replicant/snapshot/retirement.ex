@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Snapshot.Retirement do
   @moduledoc """
   Completion-time retirement of the rows a finished attempt never saw

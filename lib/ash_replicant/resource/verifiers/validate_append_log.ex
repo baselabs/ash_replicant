@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Resource.Verifiers.ValidateAppendLog do
   @moduledoc """
   Compile-verifier for `replicant do append_log true end` (surfaced as a Spark

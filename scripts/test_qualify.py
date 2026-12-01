@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 """Pure verdict tests: no services, API calls, or Elixir runtime."""
 
 from contextlib import redirect_stdout

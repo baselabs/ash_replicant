@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Doctor.Error do
   @moduledoc """
   Raised when a statement that is not provably read-only reaches the operator

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Coverage do
   @moduledoc false
   # Strict source coverage (roadmap B3) + the RIF half of B4: one rule

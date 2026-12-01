@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Sink do
   @runtime_options [:repo, :domains, :checkpoint_resource, :slot_name]
   @module_type {:custom, AshReplicant.Options, :module_name, []}

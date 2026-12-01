@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.EffectOnceScd2Test do
   @moduledoc """
   The SCD2 effect-once marquee: drives the validity-windowed (SCD2) mirror through the REAL

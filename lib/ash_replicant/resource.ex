@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Resource do
   @moduledoc """
   Spark resource extension marking a host AshPostgres resource as a CDC mirror

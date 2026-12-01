@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.TestRepo do
   @moduledoc false
   use AshPostgres.Repo, otp_app: :ash_replicant

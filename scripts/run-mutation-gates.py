@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 """Data-boundary guard-mutation gates (roadmap D7, ADR-0003).
 
 Proves the fail-closed data-boundary guards are OBSERVED by the no-database

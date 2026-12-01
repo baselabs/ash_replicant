@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 name: Exact BEAM runtime
 description: Install and verify the reader's exact runtime and the pinned Hex client.
 inputs:

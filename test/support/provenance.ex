@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.Provenance do
   @moduledoc """
   S01 fixtures: snapshot-provenance key installation for rotation and

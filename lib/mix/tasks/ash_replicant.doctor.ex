@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule Mix.Tasks.AshReplicant.Diagnosis do
   @moduledoc false
   # The shared body of `mix ash_replicant.preflight` and

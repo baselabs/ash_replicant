@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 name: Runtime toolchain
 description: Read the checkout runtime through the shared toolchain reader before installation.
 outputs:

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # Agent instruction history
 
 On October 28, 2026 the owner ruled that process is sized to the risk of each change, and

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.PublicApiFreezeTest do
   @moduledoc """
   D8 / PKG01: the public API inventory, frozen (ADR-0023).

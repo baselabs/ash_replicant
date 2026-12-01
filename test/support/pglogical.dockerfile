@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 # ADR-0027 — pglogical built against digest-pinned official PostgreSQL
 # images for all supported source majors.
 #

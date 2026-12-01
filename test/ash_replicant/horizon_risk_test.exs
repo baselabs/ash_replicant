@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.HorizonRiskTest do
   @moduledoc """
   O03 D2: the WAL-side horizon legs — slot-fact risk classification (the

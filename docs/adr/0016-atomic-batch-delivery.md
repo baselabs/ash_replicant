@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 16. Atomic sink-owned batch delivery: `handle_batch/1` and the forwarded `batch_delivery` option
 
 Date: 2026-08-18

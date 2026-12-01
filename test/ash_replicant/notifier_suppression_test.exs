@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.NotifierSuppressionTest do
   @moduledoc """
   Locks the sink contract (`lib/ash_replicant/sink/impl.ex:8-13`, AGENTS Rule 1):

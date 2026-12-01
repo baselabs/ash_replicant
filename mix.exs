@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.MixProject do
   use Mix.Project
 
@@ -83,10 +87,12 @@ defmodule AshReplicant.MixProject do
       {:db_connection, @db_connection_requirement},
       {:ymlr, @ymlr_requirement},
       {:simple_sat, @simple_sat_requirement},
-      {:ex_doc, "== 0.40.4", only: :dev, runtime: false},
+      {:ex_doc, "== 0.40.4", only: [:dev, :test], runtime: false},
+      {:ex_check, "== 0.17.1", only: [:dev, :test], runtime: false},
       {:cloak, "~> 1.1", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:sobelow, "== 0.19.0", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false}
     ]
   end
@@ -119,7 +125,6 @@ defmodule AshReplicant.MixProject do
 
   defp aliases do
     [
-      quality: ["format --check-formatted", "credo --strict", "dialyzer"],
       "deps.audit": ["deps.unlock --check-unused", "hex.audit", "deps.audit"]
     ]
   end
@@ -129,7 +134,7 @@ defmodule AshReplicant.MixProject do
       maintainers: ["rjpalermo"],
       licenses: ["MIT"],
       files:
-        ~w(lib .formatter.exs mix.exs README.md LICENSE NOTICE CHANGELOG.md usage-rules.md docs/adr/0027-postgresql-server-support.md),
+        ~w(lib .formatter.exs mix.exs README.md LICENSE LICENSES/MIT.txt NOTICE NOTICE.license CHANGELOG.md usage-rules.md docs/adr/0027-postgresql-server-support.md),
       links: %{"GitHub" => @source_url, "Changelog" => "#{@source_url}/blob/main/CHANGELOG.md"}
     ]
   end

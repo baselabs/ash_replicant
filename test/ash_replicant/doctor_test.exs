@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.DoctorTest do
   @moduledoc """
   The canonical typed result behind `mix ash_replicant.preflight` /

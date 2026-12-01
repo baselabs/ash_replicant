@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # AshReplicant — Project Charter
 
 **Status:** current — realized, latest published package 2.1.0 · **Kind:** charter (what & why; the binding *how* is `AGENTS.md`) · **Updated:** 2026-11-29 · **Governed by:** `AGENTS.md` critical rules + `docs/adr/` decisions · **Review when:** a release ships, a Critical Rule changes, or an ADR is added

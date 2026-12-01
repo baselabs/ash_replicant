@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.DecoderAdmissionTest do
   @moduledoc """
   Live decoder admission (ADR-0026 and ADR-0027) against the declared source

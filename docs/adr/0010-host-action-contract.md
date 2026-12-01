@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 10. Host action contract: per-invocation operation identity and notifier admission
 
 Date: 2026-08-14

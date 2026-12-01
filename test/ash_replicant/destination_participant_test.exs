@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.DestinationParticipantTest do
   @moduledoc """
   U3/D1 — the per-invocation operation discriminator. One ordinal per CHANGE

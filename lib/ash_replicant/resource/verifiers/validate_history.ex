@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Resource.Verifiers.ValidateHistory do
   @moduledoc """
   Compile-verifier for `replicant do history_strategy :scd2 ... end` (surfaced as a

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Install.Error do
   @moduledoc """
   A structural refusal from the install planner (`AshReplicant.Install`).

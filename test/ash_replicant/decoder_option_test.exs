@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.DecoderOptionTest do
   @moduledoc """
   Pipeline and doctor admission for the supported Replicant decoders.

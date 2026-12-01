@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.IncrementalTransportContractTest do
   @moduledoc """
   Black-box gates over the fetched Replicant artifact required by ADR-0017.

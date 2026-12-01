@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.HorizonKeyStateTest do
   @moduledoc """
   O03 D3: the digest-key horizon witness — an authenticated envelope on the

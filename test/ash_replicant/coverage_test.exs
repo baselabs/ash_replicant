@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.CoverageTest do
   @moduledoc """
   Pure unit tests for the strict source-coverage rule evaluation and the

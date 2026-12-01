@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Doctor do
   @moduledoc """
   The read-only operator diagnosis surface behind `AshReplicant.preflight/1`,

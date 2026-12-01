@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 15. Logical-message effects: routing, claims, and the content digest
 
 Date: 2026-08-18

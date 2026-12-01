@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.TelemetryExamplesTest do
   @moduledoc """
   O03 acceptance: the OpenTelemetry and metrics examples shipped in

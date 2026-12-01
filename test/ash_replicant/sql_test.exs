@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.SqlTest do
   @moduledoc """
   U3/D4 — the ONE identifier quoting home. `quote_identifier/1` wraps in double

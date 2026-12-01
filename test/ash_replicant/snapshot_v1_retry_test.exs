@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.SnapshotV1RetryTest do
   @moduledoc """
   The whole-table V1 snapshot retry protocol (S02, ADR-0017).

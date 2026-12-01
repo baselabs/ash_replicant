@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule UpgradeFixture.Repo do
   use AshPostgres.Repo,
     otp_app: :upgrade_fixture,

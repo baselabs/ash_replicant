@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.PipelineOwnerTest do
   @moduledoc """
   Roadmap B7 lifecycle invariants, database-free. The port-1 connection

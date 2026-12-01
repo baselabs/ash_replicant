@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.SessionIdentityTest do
   @moduledoc """
   Session-identity ordering, observed through PUBLIC boundaries only: Ecto query

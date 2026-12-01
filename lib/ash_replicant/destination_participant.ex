@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.DestinationParticipant do
   @moduledoc """
   Declares database participants reached by custom Ash action code and callbacks.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Apply do
   @moduledoc """
   Applies one `%Replicant.Change{}` to the mirror. An insert/update goes through a

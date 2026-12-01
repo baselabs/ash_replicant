@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # AshReplicant — Production-Readiness Roadmap
 
 This is the canonical definition of the work required for the stable major

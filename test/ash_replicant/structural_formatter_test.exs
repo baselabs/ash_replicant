@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.StructuralFormatterTest do
   @moduledoc """
   The value-free battery receipt: a FAILED line must NAME the failing test,

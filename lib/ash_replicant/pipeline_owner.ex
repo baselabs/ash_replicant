@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.PipelineOwner do
   @moduledoc """
   One owner per live resolver generation (roadmap B7 / ADR-0014).

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.MessageActionsTest do
   @moduledoc """
   C1 direct-drive tier: the message paths exercised through the generated

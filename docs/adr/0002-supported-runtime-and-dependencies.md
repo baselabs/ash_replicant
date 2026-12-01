@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 2. Support Elixir 1.20.3/OTP 29 and an audit-clean Ash 3 line
 
 Date: 2026-08-13

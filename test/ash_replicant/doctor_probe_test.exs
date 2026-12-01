@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.DoctorProbeTest do
   @moduledoc """
   The read-only admission tripwire for the operator diagnosis surface: every SQL

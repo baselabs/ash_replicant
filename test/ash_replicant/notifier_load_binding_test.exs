@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.NotifierLoadBindingTest do
   @moduledoc """
   Issue #3 — the admitted notifier `load/2` statement is a BINDING, not a

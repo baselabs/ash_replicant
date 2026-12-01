@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 name: Qualification
 
 # Proofs called only by ci.yml for candidate qualification.
@@ -52,6 +56,7 @@ jobs:
       contents: read
     env:
       EXPECTED_PG_MAJOR: ${{ needs.postgres-lanes.outputs.engine_major }}
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
       MIX_ENV: test
 
     steps:
@@ -67,34 +72,27 @@ jobs:
 
       - run: mix deps.get --check-locked
       - run: mix deps.compile
-      - run: mix compile --warnings-as-errors
-        id: compile
-      - run: mix format --check-formatted
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+      - run: mix check --except ex_unit
+        id: check
       - run: elixir --version
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
       - run: scripts/test-prepush.sh
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
       - run: scripts/test-release-checkers.sh
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
       - run: scripts/test-release-contract.sh
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
       - run: python3 -B -m unittest discover -s scripts -p 'test_qualify.py'
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-      - run: mix credo --strict
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-      - name: Dependency hygiene
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-        run: mix deps.audit
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
       - name: Fixture dependency hygiene
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
         run: scripts/audit-fixtures.sh
       - name: Test without a Repo
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
         run: env -u ASH_REPLICANT_TEST_URL scripts/run-structural-tests.sh --allow-excluded --exclude integration
 
       - name: Guard-mutation gates
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
         # Compare the candidate with main, including a new kci/ ref.
         # An unavailable base or an evidence-machinery change runs the full matrix.
         run: |

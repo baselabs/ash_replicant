@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 unless Code.ensure_loaded?(AshReplicant.DependencyRequirements) do
   Code.require_file(Path.expand("../lib/ash_replicant/dependency_requirements.ex", __DIR__))
 end
@@ -16,6 +20,7 @@ defmodule AshReplicant.ReleaseContract do
   alias YamlElixir.ParsingError
 
   @fail_late "${{ !cancelled() && steps.compile.outcome == 'success' }}"
+  @check_success "${{ !cancelled() && steps.check.outcome == 'success' }}"
   @report_if "${{ !cancelled() && steps.runtime.outcome == 'success' }}"
   @immutable_action ~r/\A[^@\s]+@[0-9a-f]{40}\z/
   @postgres_action "./.github/actions/postgres"
@@ -327,6 +332,7 @@ defmodule AshReplicant.ReleaseContract do
     "postgres-lanes" => nil,
     "no-database" => %{
       "MIX_ENV" => "test",
+      "MIX_OS_CONCURRENCY_LOCK" => "0",
       "EXPECTED_PG_MAJOR" => "${{ needs.postgres-lanes.outputs.engine_major }}"
     },
     "compatibility" => %{
@@ -385,21 +391,18 @@ defmodule AshReplicant.ReleaseContract do
       {:uses, @beam_action, @runtime_inputs},
       {:run, "mix deps.get --check-locked"},
       {:run, "mix deps.compile"},
-      {:run, "mix compile --warnings-as-errors", %{"id" => "compile"}},
-      {:run, "mix format --check-formatted", %{"if" => @fail_late}},
-      {:run, "elixir --version", %{"if" => @fail_late}},
-      {:run, "scripts/test-prepush.sh", %{"if" => @fail_late}},
-      {:run, "scripts/test-release-checkers.sh", %{"if" => @fail_late}},
-      {:run, "scripts/test-release-contract.sh", %{"if" => @fail_late}},
+      {:run, "mix check --except ex_unit", %{"id" => "check"}},
+      {:run, "elixir --version", %{"if" => @check_success}},
+      {:run, "scripts/test-prepush.sh", %{"if" => @check_success}},
+      {:run, "scripts/test-release-checkers.sh", %{"if" => @check_success}},
+      {:run, "scripts/test-release-contract.sh", %{"if" => @check_success}},
       {:run, "python3 -B -m unittest discover -s scripts -p 'test_qualify.py'",
-       %{"if" => @fail_late}},
-      {:run, "mix credo --strict", %{"if" => @fail_late}},
-      {:run, "mix deps.audit", %{"if" => @fail_late}},
-      {:run, "scripts/audit-fixtures.sh", %{"if" => @fail_late}},
+       %{"if" => @check_success}},
+      {:run, "scripts/audit-fixtures.sh", %{"if" => @check_success}},
       {:run,
        "env -u ASH_REPLICANT_TEST_URL scripts/run-structural-tests.sh --allow-excluded --exclude integration",
-       %{"if" => @fail_late}},
-      {:run, String.trim(@mutation_gates_run), %{"if" => @fail_late}}
+       %{"if" => @check_success}},
+      {:run, String.trim(@mutation_gates_run), %{"if" => @check_success}}
     ],
     "compatibility" => [
       {:uses, @checkout, %{"persist-credentials" => false}},
@@ -1808,7 +1811,7 @@ defmodule AshReplicant.ReleaseContract do
         String.contains?(source, scoped_source_ref) and
         Enum.any?(dependencies, fn dependency ->
           match?(
-            {:{}, _, [:ex_doc, "== 0.40.4", [only: :dev, runtime: false]]},
+            {:{}, _, [:ex_doc, "== 0.40.4", [only: [:dev, :test], runtime: false]]},
             dependency
           )
         end),

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Resource.Verifiers.ValidateSensitive do
   @moduledoc """
   Compile-verifier for `replicant do sensitive [...] end` (surfaced as a Spark

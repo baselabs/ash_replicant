@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 17. Snapshot provenance and restart form one atomic protocol
 
 Date: 2026-08-20

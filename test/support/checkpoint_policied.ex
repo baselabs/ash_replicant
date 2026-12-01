@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.CheckpointPolicied do
   @moduledoc """
   A checkpoint that opts into the policy authorizer and locks reads/writes to a

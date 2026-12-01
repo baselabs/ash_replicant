@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Horizon.KeyState do
   @moduledoc """
   The authenticated digest-key-set witness (O03, ADR-0022): the last-observed
