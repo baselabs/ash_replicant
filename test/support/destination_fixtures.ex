@@ -1142,8 +1142,11 @@ defmodule AshReplicant.Test.DestinationFixtures do
     defstruct [:prefix]
 
     defimpl Ash.ToTenant do
-      def to_tenant(%{prefix: prefix}, AshReplicant.Test.DestinationFixtures.ContextOnetimeAuxiliary),
-        do: prefix
+      def to_tenant(
+            %{prefix: prefix},
+            AshReplicant.Test.DestinationFixtures.ContextOnetimeAuxiliary
+          ),
+          do: prefix
 
       def to_tenant(_tenant, _resource), do: nil
     end

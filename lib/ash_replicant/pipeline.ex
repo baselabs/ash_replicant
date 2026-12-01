@@ -193,7 +193,9 @@ defmodule AshReplicant.Pipeline do
     options = Keyword.put_new(options, :sink, sink)
 
     case SourceSet.validate_start_options(options) do
-      :ok -> options
+      :ok ->
+        options
+
       {:error, {reason, field}} ->
         raise ArgumentError, "#{inspect(module)} has #{reason} #{inspect(field)}"
     end

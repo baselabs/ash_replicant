@@ -247,6 +247,7 @@ defmodule AshReplicant.IdentifierQuotingTest do
   test "a sink uses the slot configured after its module compiled" do
     key = :identifier_quoting_runtime_slot
     Application.delete_env(:ash_replicant, key)
+
     on_exit(fn ->
       AshReplicant.stop_supervised(@slot)
       Application.delete_env(:ash_replicant, key)

@@ -136,7 +136,6 @@ defmodule AshReplicant.Apply.Scd2 do
   end
 
   defp mirror_wipe(config, resource) do
-
     config.repo.query!("DELETE FROM " <> Sql.destination_table(resource), [],
       log: false,
       telemetry_event: nil

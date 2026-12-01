@@ -149,6 +149,7 @@ defmodule AshReplicant.DecoderOptionTest do
       opts = start_opts(replication_sets: ["default"])
 
       assert {:error, :config_invalid} = AshReplicant.start_link(opts)
+
       assert %{exit_code: 3, checks: [%{name: :invocation, reason: :config_invalid}]} =
                AshReplicant.preflight(opts)
     end

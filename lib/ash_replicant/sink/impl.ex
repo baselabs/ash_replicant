@@ -25,7 +25,6 @@ defmodule AshReplicant.Sink.Impl do
   reads into the graph — the same trust model as `tenant_mfa`.
   """
 
-
   alias AshReplicant.{
     Append,
     Apply,

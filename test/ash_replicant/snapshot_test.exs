@@ -196,6 +196,7 @@ defmodule AshReplicant.SnapshotTest do
     second = secret_snapshot(%{"id" => "sec2", "pan" => "fixture-second"})
 
     assert :ok = Sink.handle_snapshot([first, second], sctx)
+
     assert %{rows: [[1, true]]} =
              TestRepo.query!("SELECT last_value, is_called FROM snapshot_secret_inserts")
 

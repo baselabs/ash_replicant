@@ -56,13 +56,13 @@ defmodule AshReplicant.SourceSet do
   ]
 
   @start_options [
-                  sink: [type: :module, required: true, doc: "Generated AshReplicant sink."],
-                  source_identity: [
-                    type: :keyword_list,
-                    required: true,
-                    doc: "Expected PostgreSQL system_identifier and database."
-                  ],
-                  census: [type: :keyword_list, doc: "Continuous invariant census options."]
+                   sink: [type: :module, required: true, doc: "Generated AshReplicant sink."],
+                   source_identity: [
+                     type: :keyword_list,
+                     required: true,
+                     doc: "Expected PostgreSQL system_identifier and database."
+                   ],
+                   census: [type: :keyword_list, doc: "Continuous invariant census options."]
                  ] ++ @transport_options
 
   @replicant_option_keys Keyword.keys(@transport_options)
