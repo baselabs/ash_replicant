@@ -18,6 +18,8 @@
     {:sobelow, command: "mix sobelow --exit medium --no-router --skip"},
     # Docs build in :dev, as release qualification does; :test compiles test/support.
     {:ex_doc, command: "mix docs --warnings-as-errors", env: %{"MIX_ENV" => "dev"}},
+    # The spark.cheat_sheets alias names the extension; the DSL guide must match Spark's output.
+    {:check_cheat_sheets, command: "mix spark.cheat_sheets --check"},
     {:check_formatter, command: "mix spark.formatter --extensions AshReplicant.Resource --check"},
     {:reuse,
      command: [
