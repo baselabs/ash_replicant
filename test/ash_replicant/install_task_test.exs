@@ -39,6 +39,7 @@ defmodule AshReplicant.InstallTaskTest do
   import Igniter.Test
 
   alias Mix.Tasks.AshReplicant.Install, as: Task
+  alias Mix.Tasks.Spark.Formatter, as: SparkFormatter
 
   @repo """
   defmodule MyApp.Repo do
@@ -337,7 +338,7 @@ defmodule AshReplicant.InstallTaskTest do
       {_config, binding} = Code.eval_file(".formatter.exs")
 
       generated =
-        Mix.Tasks.Spark.Formatter.all_entity_builders_everywhere(
+        SparkFormatter.all_entity_builders_everywhere(
           extension.sections(),
           extension.dsl_patches(),
           [extension]

@@ -175,6 +175,13 @@ defmodule AshReplicant.Upgrade do
   """
   @spec render_checkpoint_snapshot(module()) :: String.t()
   def render_checkpoint_snapshot(repo) when is_atom(repo) do
+    case generate_checkpoint_snapshot(repo) do
+      {:ok, content} -> content
+      :error -> raise Error, reason: :checkpoint_snapshot_unavailable
+    end
+  end
+
+  defp generate_checkpoint_snapshot(repo) do
     domains = repo.config() |> Keyword.fetch!(:otp_app) |> Ash.Info.domains()
     scratch = Path.join(System.tmp_dir!(), "ash-replicant-" <> temporary_suffix())
     File.mkdir!(scratch)
@@ -185,9 +192,9 @@ defmodule AshReplicant.Upgrade do
       File.rm_rf!(scratch)
     end
   rescue
-    _exception -> raise Error, reason: :checkpoint_snapshot_unavailable
+    _exception -> :error
   catch
-    _kind, _reason -> raise Error, reason: :checkpoint_snapshot_unavailable
+    _kind, _reason -> :error
   end
 
   defp temporary_suffix do
@@ -205,7 +212,7 @@ defmodule AshReplicant.Upgrade do
       tenant_migration_path: Path.join(scratch, "tenant_migrations")
     )
 
-    raise Error, reason: :checkpoint_snapshot_unavailable
+    :error
   rescue
     error in Ash.Error.Framework.PendingCodegen ->
       repo_name = repo |> Module.split() |> List.last() |> Macro.underscore()
@@ -218,8 +225,8 @@ defmodule AshReplicant.Upgrade do
             do: content
 
       case snapshots do
-        [content] -> content <> "\n"
-        _other -> raise Error, reason: :checkpoint_snapshot_unavailable
+        [content] -> {:ok, content <> "\n"}
+        _other -> :error
       end
   end
 

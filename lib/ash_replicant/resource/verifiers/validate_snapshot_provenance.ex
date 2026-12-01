@@ -64,8 +64,8 @@ defmodule AshReplicant.Resource.Verifiers.ValidateSnapshotProvenance do
   use Spark.Dsl.Verifier
 
   alias Ash.Resource.Info, as: AshInfo
-  alias AshReplicant.Snapshot.MarkSeen
   alias AshReplicant.Resource.Verifiers
+  alias AshReplicant.Snapshot.MarkSeen
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 

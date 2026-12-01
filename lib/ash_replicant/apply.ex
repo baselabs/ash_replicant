@@ -85,8 +85,7 @@ defmodule AshReplicant.Apply do
     {skip, _cloak, _attrs} = Resolver.upsert_reflection(resource)
 
     %{
-      {AshReplicant.Resource.Info.source_schema(resource),
-       AshReplicant.Resource.Info.source_table(resource)} => %{
+      {Info.source_schema(resource), Info.source_table(resource)} => %{
         resource: resource,
         mapped: AshReplicant.Coverage.source_mapped_set(resource),
         skips: skip |> Enum.map(&Atom.to_string/1) |> MapSet.new(),

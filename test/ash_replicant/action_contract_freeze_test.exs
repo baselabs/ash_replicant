@@ -19,8 +19,16 @@ defmodule AshReplicant.ActionContractFreezeTest do
   alias AshReplicant.Apply.Context
   alias AshReplicant.Destination
   alias AshReplicant.Telemetry
-  alias AshReplicant.Test.DestinationFixtures
-  alias AshReplicant.Test.{AdmittedGeneration, CheckpointPolicied, Order, OrderVersion}
+
+  alias AshReplicant.Test.{
+    AdmittedGeneration,
+    CheckpointPolicied,
+    DestinationFixtures,
+    Order,
+    OrderVersion
+  }
+
+  alias Ecto.Adapters.SQL.Sandbox
 
   @config %{
     repo: AshReplicant.TestRepo,
@@ -129,7 +137,7 @@ defmodule AshReplicant.ActionContractFreezeTest do
     @describetag :integration
 
     setup do
-      :ok = Ecto.Adapters.SQL.Sandbox.checkout(AshReplicant.TestRepo)
+      :ok = Sandbox.checkout(AshReplicant.TestRepo)
       generation = AdmittedGeneration.put!(PolicySink)
       slot = generation.sink_config.slot_name
 

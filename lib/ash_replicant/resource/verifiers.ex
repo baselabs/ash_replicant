@@ -5,11 +5,12 @@
 defmodule AshReplicant.Resource.Verifiers do
   @moduledoc false
 
+  alias Ash.Resource.Info
   alias Spark.Dsl.{Entity, Transformer}
 
   @spec location(map(), [atom()]) :: :erl_anno.anno() | nil
   def location(dsl, [:actions, action | _]) do
-    case Ash.Resource.Info.action(dsl, action) do
+    case Info.action(dsl, action) do
       nil -> Transformer.get_section_anno(dsl, [:actions])
       entity -> Entity.anno(entity) || Transformer.get_section_anno(dsl, [:actions])
     end

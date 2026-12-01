@@ -367,12 +367,7 @@ defmodule AshReplicant.Install do
   def validate_options(options) when is_map(options) do
     case AshReplicant.Options.validate(Map.to_list(options), @flag_options) do
       {:ok, _options} ->
-        Enum.find_value(@module_flags, :ok, fn {role, flag} ->
-          case Map.fetch(options, role) do
-            :error -> false
-            {:ok, value} -> validate_module_flag(value, role, flag)
-          end
-        end)
+        validate_module_flags(options)
 
       {:error, {:invalid, :slot}} ->
         {:error, %Error{reason: :slot_name_invalid}}
@@ -390,6 +385,15 @@ defmodule AshReplicant.Install do
   end
 
   def validate_options(_options), do: invalid_option({:invalid, :options})
+
+  defp validate_module_flags(options) do
+    Enum.find_value(@module_flags, :ok, fn {role, flag} ->
+      case Map.fetch(options, role) do
+        :error -> false
+        {:ok, value} -> validate_module_flag(value, role, flag)
+      end
+    end)
+  end
 
   defp invalid_option({problem, field}) do
     {:error, %Error{reason: :options_invalid, detail: %{field: field, problem: problem}}}
