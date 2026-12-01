@@ -37,8 +37,8 @@ defmodule AshReplicant.Coverage do
         }
 
   # The type matrix (design D6): allowed source pg typnames per TARGET Ash
-  # type. Arrays via `_`-prefixed unwrapping; unknown/custom target types are
-  # NOT judged (the runtime Ash cast stays per-row fail-closed).
+  # type. Array shape must agree before the element types are compared.
+  # An unknown element type is left to the runtime Ash cast.
   @type_matrix %{
     integer: ~w(int2 int4 int8),
     string: ~w(text varchar bpchar name char),
@@ -61,8 +61,6 @@ defmodule AshReplicant.Coverage do
     struct: ~w(json jsonb),
     tuple: ~w(json jsonb)
   }
-
-  @default_array_prefix "_"
 
   # --- pure rule evaluation ---
 
@@ -279,43 +277,37 @@ defmodule AshReplicant.Coverage do
 
   @doc """
   True when the live source typname is admissible for the target Ash type.
-  Arrays (`_`-prefixed pg names) unwrap to the element rule; unknown/custom
-  target types are NOT judged (documented fail-open-for-unknown boundary —
-  the runtime Ash cast stays per-row fail-closed).
+  Scalar and array shapes must agree. PostgreSQL uses the same typname for
+  arrays of any rank. Unknown element types are left to Ash's runtime cast.
   """
   @spec type_allowed?(term(), String.t()) :: boolean()
   def type_allowed?(target_type, source_type) do
-    base = unwrapped_type(target_type)
+    case {builtin_type(target_type), source_type} do
+      {{:array, inner}, "_" <> source_element} ->
+        element_allowed?(array_element(inner), source_element)
 
-    # The contract's types carry Ash's runtime module atoms (e.g. Ash.Type.String
-    # for the :string builtin — OBSERVED from relation_facts on the live
-    # substrate); normalize to the builtin literal before the matrix lookup.
-    base = builtin_type(base)
+      {{:array, _inner}, _scalar} ->
+        false
 
-    cond do
-      not is_atom(base) ->
-        # Unknown/custom target type: not statically judgable.
-        true
+      {_scalar, "_" <> _source_element} ->
+        false
 
-      is_nil(Map.get(@type_matrix, base)) ->
-        true
-
-      String.starts_with?(source_type, @default_array_prefix) ->
-        element = String.trim_leading(source_type, @default_array_prefix)
-        Map.get(@type_matrix, base) |> List.wrap() |> Enum.member?(element)
-
-      true ->
-        Map.get(@type_matrix, base) |> List.wrap() |> Enum.member?(source_type)
+      {scalar, source_scalar} ->
+        element_allowed?(scalar, source_scalar)
     end
   end
 
-  defp unwrapped_type({:array, inner}), do: unwrapped_type(inner)
-  defp unwrapped_type(other), do: other
+  defp array_element({:array, inner}), do: array_element(inner)
+  defp array_element(element), do: element
 
-  # The contract's types carry Ash's runtime module atoms (Ash.Type.String
-  # for the :string builtin — OBSERVED live); Ash.Type.storage_type/2
-  # normalizes them to the literal the matrix keys on. Unknown/custom types
-  # keep their atom and hit the fail-open-for-unknown boundary.
+  defp element_allowed?(target_type, source_type) do
+    case Map.fetch(@type_matrix, target_type) do
+      {:ok, allowed} -> source_type in allowed
+      :error -> true
+    end
+  end
+
+  # Ash type modules report their actual storage type, including arrays.
   defp builtin_type({:array, inner}), do: {:array, builtin_type(inner)}
 
   defp builtin_type(base) when is_atom(base) do

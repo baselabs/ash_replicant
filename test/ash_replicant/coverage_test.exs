@@ -227,7 +227,7 @@ defmodule AshReplicant.CoverageTest do
                Coverage.evaluate(census, facts(), [])
     end
 
-    test "rule 7: arrays unwrap to the element rule; unknown target types are not judged" do
+    test "rule 7: matching arrays compare elements; unknown scalar types are left to Ash" do
       facts =
         put_in(facts(), [@table, :target_types], %{
           "id" => :string,
@@ -245,6 +245,26 @@ defmodule AshReplicant.CoverageTest do
         ])
 
       assert :ok = Coverage.evaluate(census, facts, [])
+    end
+
+    test "rule 7: scalar and array shapes must match in both directions" do
+      for {target_type, source_type} <- [
+            {{:array, Ash.Type.String}, "text"},
+            {Ash.Type.String, "_text"}
+          ] do
+        facts = put_in(facts(), [@table, :target_types, "note"], target_type)
+
+        census =
+          update_in(census(), [@table, :columns], fn columns ->
+            Enum.map(columns, fn
+              %{name: "note"} = column -> %{column | type: source_type}
+              column -> column
+            end)
+          end)
+
+        assert {:error, %AshReplicant.Error{reason: :source_type_invalid}} =
+                 Coverage.evaluate(census, facts, [])
+      end
     end
 
     test "rule 10: a tenant-scoped table without FULL identity halts :source_replica_identity" do

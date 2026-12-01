@@ -59,9 +59,9 @@ auto-applies `:additive` Relation changes with no sink callback, so a source
   already manifest-recorded and classified (B2), and a promotion (skip →
   mapped column, ignore → mapped relation) is compatible coverage growth
   while an orphaned removal halts.
-- **A static type matrix** per target attribute type (arrays unwrap;
-  unknown/custom target types are not judged — the runtime Ash cast stays
-  per-row fail-closed). Module-atom types normalize through
+- **A static type matrix** per target attribute type. Scalar and array
+  shapes must agree before testing the element type. Ash checks unknown
+  element types and array rank at runtime. Module-atom types normalize through
   `Ash.Type.storage_type/2`.
 - **REPLICA IDENTITY FULL enforced at activation** for tenant-scoped mapped
   tables and SCD2 tables whose business key is not the source primary key
