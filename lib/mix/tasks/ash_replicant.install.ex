@@ -182,8 +182,11 @@ if Code.ensure_loaded?(Igniter) do
 
       {igniter, candidates} =
         ProjectModule.find_all_matching_modules(igniter, fn module, module_body ->
-          match?({:ok, _use}, CodeModule.move_to_use(module_body, AshPostgres.Repo)) or
-            compiled_ash_postgres_repo?(module)
+          cond do
+            match?({:ok, _use}, CodeModule.move_to_use(module_body, AshPostgres.Repo)) -> true
+            match?({:ok, _use}, CodeModule.move_to_use(module_body, Ecto.Repo)) -> false
+            true -> compiled_ash_postgres_repo?(module)
+          end
         end)
 
       candidates

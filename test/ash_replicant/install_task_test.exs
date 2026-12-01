@@ -489,13 +489,16 @@ defmodule AshReplicant.InstallTaskTest do
       assert issue =~ "--repo"
     end
 
-    test "refuses a plain Ecto repo instead of treating it as AshPostgres" do
+    test "refuses a plain Ecto repo even when a compiled AshPostgres repo shares its name" do
+      repo = __MODULE__.IndirectRepo
+      assert function_exported?(repo, :installed_extensions, 0)
+
       issue =
         test_project(
           app_name: :my_app,
           files: %{
             "lib/my_app/repo.ex" => """
-            defmodule MyApp.Repo do
+            defmodule #{inspect(repo)} do
               use Ecto.Repo, otp_app: :my_app
             end
             """
