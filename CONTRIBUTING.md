@@ -40,9 +40,9 @@ cd ash_replicant
 ```
 
 All builds and tests run in GitHub CI on GitHub-hosted runners. Nothing compiles or tests
-on the owner's Mac or the build box. Follow `AGENTS.md` under "Build and test": qualify a
-covering-test commit on a topic `kci/` ref, read that run once, then create a fresh landing
-head and use the landing tool. Never send the landing SHA to a `kci/` ref beforehand.
+on the owner's Mac or the build box. Follow `AGENTS.md` under "Build and test": push the
+work branch for Quick, then use the landing tool after it is green. Never send the landing
+SHA to a `kci/` ref beforehand.
 
 ## Development Workflow
 
@@ -54,19 +54,19 @@ head and use the landing tool. Never send the landing SHA to a `kci/` ref before
    collector self-tests and every gate directly:
 
 ```bash
-scripts/with-release-runtime.sh mix format --check-formatted
-scripts/with-release-runtime.sh mix compile --warnings-as-errors
-scripts/with-release-runtime.sh mix credo --strict
+scripts/with-release-runtime.sh mix check --except ex_unit
 env -u ASH_REPLICANT_TEST_URL \
   scripts/with-release-runtime.sh scripts/run-structural-tests.sh \
     --allow-excluded --exclude integration
-scripts/with-release-runtime.sh mix deps.audit
-scripts/with-release-runtime.sh mix hex.audit
 scripts/with-release-runtime.sh mix dialyzer
-scripts/with-release-runtime.sh mix docs --warnings-as-errors
 scripts/with-release-runtime.sh mix hex.build
 scripts/with-release-runtime.sh scripts/run-mutation-gates.py
 ```
+
+`mix check` runs compilation with warnings as errors, Mix and Spark formatting,
+strict Credo, Sobelow, docs with warnings as errors, REUSE, and the `deps.audit`
+alias that checks unused locks and both advisory feeds. CI runs the structural test
+commands separately and runs Dialyzer against each compatibility lock.
 
 An uncontrolled background error fails the structural runner even when all
 assertions pass. Failure output includes only source file locations from the
@@ -74,7 +74,8 @@ checked-out project or dependencies, exception classes, and authored test names;
 raw messages remain in the runner's private capture.
 
 Database migration and its dependent live checks run only after successful
-database creation and migration. The other checks continue after a failure.
+database creation and migration. The no-database scripts and structural tests
+require a green `mix check` step. Independent qualification jobs continue.
 Each CI job owns its PostgreSQL container. A fresh consumer creates and removes its own
 throwaway database on that server; it never borrows another project's machine or service.
 The `fresh-consumer` qualification job downloads the qualified tarball and runs the full
@@ -229,9 +230,6 @@ affected tests in the same change, and record the Ash version contract delta in 
   database URL only when the repo is used; metadata audits require no live database
   or placeholder endpoint. Root `mix deps.audit` also invokes `mix hex.audit`
   through the repository alias, so every executable Elixir project receives both feeds.
-
-  The full release battery is intentionally not represented by `mix quality`;
-  that alias covers format, Credo, and Dialyzer only.
 
 ## Compatibility locks
 

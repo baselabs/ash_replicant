@@ -26,6 +26,7 @@ jobs:
     # Green run 46153848356: quick 8m29s.
     timeout-minutes: 17
     env:
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
       MIX_ENV: test
       # Throwaway fixture password, matching qualification.
       ASH_REPLICANT_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test
@@ -44,9 +45,7 @@ jobs:
           otp: ${{ steps.toolchain.outputs.otp }}
 
       - run: mix deps.get --check-locked
-      - run: mix format --check-formatted
-      - run: mix compile --warnings-as-errors
-      - run: mix credo --strict
+      - run: mix check --except ex_unit
 
       - name: Select the tests that cover this branch
         id: select

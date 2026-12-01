@@ -29,6 +29,8 @@ defmodule AshReplicant.ReleaseContractSelfTest do
   @quick ".github/workflows/quick.yml"
   @inventory "scripts/qualification-jobs.json"
   @fail_late "${{ !cancelled() && steps.compile.outcome == 'success' }}"
+  @check_success "${{ !cancelled() && steps.check.outcome == 'success' }}"
+  @mix_check "mix check --except ex_unit"
   @report_if "${{ !cancelled() && steps.runtime.outcome == 'success' }}"
   @publish_owner_condition "contains(fromJSON('[\"corepay\",\"palermo-git\"]'), github.actor) && contains(fromJSON('[\"corepay\",\"palermo-git\"]'), github.triggering_actor)"
 
@@ -91,15 +93,12 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     "no-database" => [
       "mix deps.get --check-locked",
       "mix deps.compile",
-      "mix compile --warnings-as-errors",
-      "mix format --check-formatted",
+      @mix_check,
       "elixir --version",
       "scripts/test-prepush.sh",
       "scripts/test-release-checkers.sh",
       "scripts/test-release-contract.sh",
       "python3 -B -m unittest discover -s scripts -p 'test_qualify.py'",
-      "mix credo --strict",
-      "mix deps.audit",
       "scripts/audit-fixtures.sh",
       "env -u ASH_REPLICANT_TEST_URL scripts/run-structural-tests.sh --allow-excluded --exclude integration",
       String.trim(@mutation_gates_run)
@@ -642,12 +641,15 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       assert_invalid!()
     end
 
-    for job <- ["no-database", "compatibility"] do
-      for replacement <- ["", "        id: other_compile\n", "        id: false\n"] do
+    for {job, gate, id, success} <- [
+          {"no-database", @mix_check, "check", @check_success},
+          {"compatibility", "mix compile --warnings-as-errors", "compile", @fail_late}
+        ] do
+      for replacement <- ["", "        id: other_gate\n", "        id: false\n"] do
         prepare_fixture()
 
-        mutate_run_step!(job, "mix compile --warnings-as-errors", fn step ->
-          replace_once(step, "        id: compile\n", replacement)
+        mutate_run_step!(job, gate, fn step ->
+          replace_once(step, "        id: #{id}\n", replacement)
         end)
 
         assert_invalid!()
@@ -655,7 +657,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
       checks =
         @job_commands[job]
-        |> Enum.drop_while(&(&1 != "mix compile --warnings-as-errors"))
+        |> Enum.drop_while(&(&1 != gate))
         |> Enum.drop(1)
         |> Enum.reject(&(&1 == String.trim(@create_database)))
 
@@ -664,12 +666,12 @@ defmodule AshReplicant.ReleaseContractSelfTest do
               "",
               "        if: false\n",
               "        if: ${{ always() }}\n",
-              "        if: ${{ !cancelled() && steps.other_compile.outcome == 'success' }}\n"
+              "        if: ${{ !cancelled() && steps.other_gate.outcome == 'success' }}\n"
             ] do
           prepare_fixture()
 
           mutate_run_step!(job, command, fn step ->
-            replace_once(step, "        if: #{@fail_late}\n", replacement)
+            replace_once(step, "        if: #{success}\n", replacement)
           end)
 
           assert_invalid!()
@@ -680,11 +682,11 @@ defmodule AshReplicant.ReleaseContractSelfTest do
         assert_invalid!()
       end
 
-      for command <- ["mix deps.compile", "mix compile --warnings-as-errors"] do
+      for command <- ["mix deps.compile", gate] do
         prepare_fixture()
 
         mutate_run_step!(job, command, fn step ->
-          String.trim_trailing(step) <> "\n        if: #{@fail_late}\n"
+          String.trim_trailing(step) <> "\n        if: #{success}\n"
         end)
 
         assert_invalid!()
@@ -695,7 +697,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       mutate_run_step!(
         job,
         "mix deps.compile",
-        &(String.trim_trailing(&1) <> "\n        id: compile\n")
+        &(String.trim_trailing(&1) <> "\n        id: #{id}\n")
       )
 
       assert_invalid!()
@@ -1309,7 +1311,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     assert_invalid!()
 
     prepare_fixture()
-    swap_run_commands!("no-database", "mix deps.compile", "mix compile --warnings-as-errors")
+    swap_run_commands!("no-database", "mix deps.compile", @mix_check)
     assert_invalid!()
   end
 

@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Run Ash-style `mix check` in Quick and qualification, including Spark formatter
+  verification, Sobelow, documentation validation, and REUSE linting. Ship the
+  SPDX MIT license text and the package's license annotations.
+
 ## [2.1.0] - 2026-11-29
 
 ### Added

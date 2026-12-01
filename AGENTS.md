@@ -180,11 +180,15 @@ CVE-2026-81319 and CVE-2026-81322 and are not admitted). The admitted pgoutput a
 Postgrex requires `~> 0.23` (current lock 0.23.0), matching Replicant 2.1.0.
 DBConnection requires `>= 2.10.3 and < 3.0.0-0` (current lock 2.10.3).
 
-The CI gates install the exact runtime, fetch with `mix deps.get --check-locked`, and run
-format, compile with warnings as errors, Credo, both dependency audits, the covering tests,
-Dialyzer, and docs/package checks through the route above. The `fresh-consumer` job
-consumes the qualified tarball and runs fresh resolution, both audits, compile with warnings
-as errors, docs, migrations, and a live CDC smoke against its own logical-WAL platform engine.
+Quick and the no-database qualification job install the exact runtime, fetch with
+`mix deps.get --check-locked`, and run `mix check --except ex_unit`. This gate checks
+compilation with warnings as errors, Mix and Spark formatting, strict Credo, Sobelow,
+docs with warnings as errors, REUSE, and both dependency audit feeds. The structural
+test runner still owns test selection and failure output. Dialyzer runs in each
+compatibility job, and release qualification builds and verifies the package. The
+`fresh-consumer` job consumes the qualified tarball and runs fresh resolution, both audits,
+compile with warnings as errors, docs, migrations, and a live CDC smoke against its own
+logical-WAL platform engine.
 The consumer's `deps.audit --path` runs from the dev repository root, where `mix_audit`
 is declared; Hex's audit runs inside the consumer. The retired local `prepush.sh` route
 authorizes no build or test on the owner's Mac or build box; CI runs its collector self-tests.
@@ -266,9 +270,8 @@ It shares the root's GCM-only Cloak policy and cipher source guard. Its database
 URL is required only at repo initialization, so metadata audits need no service
 configuration. No audit rewrites a committed lock.
 
-The complete release battery is itemized in `CONTRIBUTING.md`; `mix quality` covers only
-format, Credo, and Dialyzer. Unit tests run without a server; integration tests
-(`test/integration/**`, `@moduletag :integration`) need a live logical-replication Postgres and
+The complete release battery is itemized in `CONTRIBUTING.md`. Unit tests run without a
+server. Integration tests (`test/integration/**`, `@moduletag :integration`) need a live logical-replication Postgres and
 skip when unset. **Commit messages state what the containing run proves:**
 "CI runs X" / "the lanes are green" only about a run whose tested head is that commit, and
 artifact checksums name the exact tree they were built from.
@@ -280,8 +283,8 @@ Make the change, commit with named paths, and use the route in [Build and test](
 bump (`scripts/bump-version.sh`) is an ordinary commit and lands the same way.
 
 Push the work branch to run `.github/workflows/quick.yml` and read its result once it finishes.
-A newer push cancels the older run. Quick checks locked dependencies, formatting, compilation
-with warnings as errors, and Credo. It runs changed tests and tests that cover changed, deleted
+A newer push cancels the older run. Quick checks locked dependencies and runs `mix check`
+before selecting covering tests. It runs changed tests and tests that cover changed, deleted
 or renamed library modules and the direct dependents of changed library files. Changes to
 the build, test fixtures, migrations, PostgreSQL substrate or Quick itself select the whole
 suite. Quick uses the pinned PostgreSQL engine and the current lock, starts a separate
