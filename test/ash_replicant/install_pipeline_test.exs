@@ -246,7 +246,7 @@ defmodule AshReplicant.InstallPipelineTest do
     end
 
     test "requires :otp_app" do
-      assert_raise KeyError, fn ->
+      assert_raise ArgumentError, "AshReplicant.Pipeline has missing :otp_app", fn ->
         Code.compile_string("""
         defmodule AshReplicant.InstallPipelineTest.MissingOtpApp do
           use AshReplicant.Pipeline, sink: AshReplicant.InstallPipelineTest.Sink
@@ -256,7 +256,7 @@ defmodule AshReplicant.InstallPipelineTest do
     end
 
     test "requires :sink" do
-      assert_raise KeyError, fn ->
+      assert_raise ArgumentError, "AshReplicant.Pipeline has missing :sink", fn ->
         Code.compile_string("""
         defmodule AshReplicant.InstallPipelineTest.MissingSink do
           use AshReplicant.Pipeline, otp_app: :ash_replicant

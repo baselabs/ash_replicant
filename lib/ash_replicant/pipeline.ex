@@ -64,6 +64,9 @@ defmodule AshReplicant.Pipeline do
 
   ## Options
 
+  The macro raises a value-free `ArgumentError` naming the option when
+  `:otp_app` or `:sink` is missing.
+
   #{Spark.Options.docs(@macro_options)}
   """
 

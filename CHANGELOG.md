@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Evaluate runtime sink configuration when the sink reads it and validate it against the same schema.
 - Report malformed `:recovery_horizon` shapes as a value-free `ArgumentError` naming
   the option. Unsupported units and excessive durations retain their specific diagnostics.
+- Report missing pipeline macro options as a value-free `ArgumentError` naming
+  the missing key.
 - Generate upgrade checkpoint snapshots with AshPostgres and accept omitted load defaults.
 - Reject plain Ecto Repo declarations during installation even if an AshPostgres Repo
   with the same module name is already loaded.
