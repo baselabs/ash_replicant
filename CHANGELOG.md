@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Report invalid global resource changes at their Ash DSL section.
+
 - Run destination SQL against the admitted dynamic Repo instance.
 - Resolve destination tables without a declared schema through the Repo search path.
   Tenant-blind SQL refuses context-multitenant targets.

@@ -692,6 +692,7 @@ defmodule AshReplicant.ValidateSnapshotProvenanceTest do
           end
         end
 
+      assert :erl_anno.line(err.location) > 0
       assert err.message =~ "global"
       assert err.message =~ "Only"
       assert err.message =~ "replicant_mark_seen"
@@ -783,6 +784,7 @@ defmodule AshReplicant.ValidateSnapshotProvenanceTest do
           end
         end
 
+      assert :erl_anno.line(err.location) > 0
       assert err.message =~ "AshReplicant.Snapshot.MarkSeen"
       assert err.message =~ "global"
     end

@@ -319,6 +319,7 @@ defmodule AshReplicant.ValidateAppendLogTest do
           )
         end
 
+      assert :erl_anno.line(error.location) > 0
       assert error.message =~ "global `changes` block"
       assert error.message =~ "rewrite an append identity axis"
     end

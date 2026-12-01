@@ -20,4 +20,7 @@ defmodule AshReplicant.Resource.Verifiers do
     Transformer.get_section_anno(dsl, [:replicant]) ||
       Transformer.get_section_anno(dsl, [:multitenancy])
   end
+
+  def location(dsl, [section | _rest]), do: Transformer.get_section_anno(dsl, [section])
+  def location(_dsl, []), do: nil
 end
