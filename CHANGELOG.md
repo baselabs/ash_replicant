@@ -22,7 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Validate the same Replicant options in startup and doctor. Explicit nil disables batch
   delivery and go-forward mode. Doctor handles nil connection parameters.
 - Bulk-upsert eligible AshCloak snapshot rows with Ash encryption and preserve unchanged TOAST.
-- Suppress raw destination SQL logs and Ecto query events that carry query values.
+- Suppress logs and Ecto query events for AshReplicant's own raw destination SQL.
+  Ash action queries rely on the host Repo's `default_options/1`. AshOnetime 1.5.0
+  direct SQL can still emit query parameters in Ecto telemetry. See
+  [Non-negotiable rules](usage-rules.md#non-negotiable-rules).
 - Refuse unknown, duplicate, and malformed configuration options with value-free diagnostics.
   Evaluate runtime sink configuration when the sink reads it and validate it against the same schema.
 - Generate upgrade checkpoint snapshots with AshPostgres and accept omitted load defaults.
