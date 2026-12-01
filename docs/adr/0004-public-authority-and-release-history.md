@@ -29,7 +29,7 @@ release bytes.
 ## Decision
 
 - Live code and immutable package/git evidence decide current behavior. The
-  canonical implementation queue lives in the ignored `.kimosabe/ROADMAP.md`.
+  implementation queue is kept outside the public tree.
   The [architecture guide](../../documentation/topics/about/architecture.md) explains the
   product boundary; ADRs record durable decisions.
 - Historical lifecycle artifacts retain point-in-time testimony but must carry a
