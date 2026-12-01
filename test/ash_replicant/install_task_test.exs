@@ -328,6 +328,22 @@ defmodule AshReplicant.InstallTaskTest do
       |> Enum.sort()
     end
 
+    test "Spark maintains the extension formatter locals" do
+      extension = AshReplicant.Resource
+      {_config, binding} = Code.eval_file(".formatter.exs")
+
+      generated =
+        Mix.Tasks.Spark.Formatter.all_entity_builders_everywhere(
+          extension.sections(),
+          extension.dsl_patches(),
+          [extension]
+        )
+        |> Enum.uniq()
+        |> Enum.sort()
+
+      assert Keyword.fetch!(binding, :spark_locals_without_parens) == generated
+    end
+
     test "exports every public Replicant DSL local" do
       assert package_exported_locals() == public_replicant_locals()
     end

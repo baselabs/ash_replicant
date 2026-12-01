@@ -1,4 +1,4 @@
-replicant_locals_without_parens = [
+spark_locals_without_parens = [
   append_action: 1,
   append_attempt_attribute: 1,
   append_commit_lsn_attribute: 1,
@@ -22,7 +22,6 @@ replicant_locals_without_parens = [
   history_valid_to_timestamp_attribute: 1,
   on_schema_change: 1,
   on_truncate: 1,
-  replicant: 1,
   sensitive: 1,
   skip: 1,
   snapshot_mark_action: 1,
@@ -39,6 +38,6 @@ replicant_locals_without_parens = [
 [
   import_deps: [:ash, :ash_postgres, :ash_cloak],
   inputs: ["{mix,.formatter}.exs", "{config,lib,test}/**/*.{ex,exs}", "scripts/*.exs"],
-  locals_without_parens: replicant_locals_without_parens,
-  export: [locals_without_parens: replicant_locals_without_parens]
+  locals_without_parens: spark_locals_without_parens,
+  export: [locals_without_parens: spark_locals_without_parens ++ [replicant: 1]]
 ]
