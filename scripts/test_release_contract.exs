@@ -1211,8 +1211,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
           {"host replication all all scram-sha-256", "host replication all all trust"},
           {"output_plugin_libraries=pgoutput,pglogical_output",
            "output_plugin_libraries=pgoutput"},
-          {"for attempt in range(3):", "for attempt in range(1):"},
-          {"error.code != 429 and error.code < 500", "error.code < 500"},
+          {"^ghcr\\.io/baselabs/postgres:", "^"},
           {"docker pull \"$engine\"", "true"}
         ] do
       prepare_fixture()
