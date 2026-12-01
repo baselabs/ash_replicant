@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 14. Internal trust and lifecycle ownership: default-deny resources, one owner per generation
 
 Date: 2026-08-18

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Resource.Verifiers.ValidateTenantSource do
   @moduledoc """
   Compile-verifier (surfaced as a Spark diagnostic; build-blocking under

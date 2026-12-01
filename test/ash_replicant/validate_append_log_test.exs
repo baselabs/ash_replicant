@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.ValidateAppendLogTest do
   @moduledoc """
   Compile-time tripwires for the immutable append-log target contract

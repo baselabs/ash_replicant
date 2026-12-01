@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 5. Replicant 1.x coordination
 
 Date: 2026-08-13

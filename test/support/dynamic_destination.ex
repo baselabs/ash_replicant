@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.DynamicDestination do
   @moduledoc false
   # The dynamic-repo destination fixture (cross-vendor REL02 finding: the

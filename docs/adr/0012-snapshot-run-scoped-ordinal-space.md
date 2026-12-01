@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 12. Snapshot run-scoped ordinal space: one continuing ordinal axis per snapshot run
 
 Date: 2026-08-17

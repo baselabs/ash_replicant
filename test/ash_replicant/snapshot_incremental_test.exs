@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.SnapshotIncrementalTest do
   @moduledoc """
   The sink-owned incremental snapshot protocol (S03, ADR-0017).

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.Vault do
   @moduledoc false
   use Cloak.Vault, otp_app: :ash_replicant

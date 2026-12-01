@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.MixProject do
   use Mix.Project
 
@@ -129,7 +133,7 @@ defmodule AshReplicant.MixProject do
       maintainers: ["rjpalermo"],
       licenses: ["MIT"],
       files:
-        ~w(lib .formatter.exs mix.exs README.md LICENSE NOTICE CHANGELOG.md usage-rules.md docs/adr/0027-postgresql-server-support.md),
+        ~w(lib .formatter.exs mix.exs README.md LICENSE LICENSES/MIT.txt NOTICE NOTICE.license CHANGELOG.md usage-rules.md docs/adr/0027-postgresql-server-support.md),
       links: %{"GitHub" => @source_url, "Changelog" => "#{@source_url}/blob/main/CHANGELOG.md"}
     ]
   end

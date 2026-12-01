@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.DataCase do
   @moduledoc "ExUnit case for tests that touch AshReplicant.TestRepo."
   use ExUnit.CaseTemplate

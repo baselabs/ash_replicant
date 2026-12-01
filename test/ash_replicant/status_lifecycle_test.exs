@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.StatusLifecycleTest do
   @moduledoc """
   O02 (issue #12): the six lifecycle states as LIVE transitions of the real

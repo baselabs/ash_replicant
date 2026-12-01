@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.CheckpointPolicyIntegrationTest do
   @moduledoc "Live PostgreSQL enforcement tests for generated checkpoint policies."
   use AshReplicant.DataCase, async: false

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.CensusTest do
   @moduledoc """
   C01 (ADR-0019) pure unit tests for the continuous invariant census: the

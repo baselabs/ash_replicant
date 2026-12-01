@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # Recovery states — the fault → state → operator matrix
 
 Every control-plane fault this adapter can hit, the state it surfaces

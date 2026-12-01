@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Resource.Verifiers.ValidateMultitenancy do
   @moduledoc """
   Compile-verifier for the `replicant` tenant sources (surfaced as a Spark

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.AppendMarquee do
   @moduledoc """
   The LIVE append-log marquee (ADR-0018): its own source table, publication,

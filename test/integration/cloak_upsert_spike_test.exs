@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 # EXEC-GATING SPIKE (throwaway; record the outcome in the plan decision log #9).
 #
 # Question: does AshCloak's `before_action` encryption fire on an UPSERT

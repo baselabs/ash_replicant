@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.SourceSet do
   @moduledoc """
   The decoder-scoped source table set (ADR-0026 and ADR-0027): the ONE

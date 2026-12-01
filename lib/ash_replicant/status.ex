@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Status do
   @moduledoc """
   O02 / issue #12 / ADR-0019 ¶5: the ONE runtime state model.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.MessagesTest do
   @moduledoc """
   C1 unit tier: the versioned host-keyed digest, prefix routing, and the

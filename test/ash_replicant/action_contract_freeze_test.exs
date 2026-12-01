@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.ActionContractFreezeTest do
   @moduledoc """
   U3/D8 — the frozen host action contract, asserted against LIVE reflection.

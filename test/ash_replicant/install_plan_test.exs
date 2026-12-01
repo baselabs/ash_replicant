@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.InstallPlanTest do
   @moduledoc """
   The install PLANNER (I01) — the pure half of `mix ash_replicant.install`.

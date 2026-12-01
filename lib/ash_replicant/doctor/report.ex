@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Doctor.Report do
   @moduledoc """
   The ordered set of `AshReplicant.Doctor.Check` results, the verdict derived

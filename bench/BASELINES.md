@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # Measured performance baselines (ADR-0021 / B01)
 
 Reproducible receipts from `test/integration/performance_bounds_test.exs`

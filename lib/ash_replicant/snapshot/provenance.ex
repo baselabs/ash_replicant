@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Snapshot.Provenance do
   @moduledoc """
   The versioned, host-keyed snapshot row fingerprint (S01, ADR-0017).

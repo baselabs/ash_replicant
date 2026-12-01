@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.MessageRouteAdmissionTest do
   @moduledoc """
   C1 admission tier: the message-route manifest walk and the compile-shape of

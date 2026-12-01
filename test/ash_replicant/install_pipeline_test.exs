@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.InstallPipelineTest do
   @moduledoc """
   `AshReplicant.Pipeline` (I01) — the generated operator wiring.

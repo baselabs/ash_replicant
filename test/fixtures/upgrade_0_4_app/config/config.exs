@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 import Config
 
 config :upgrade_fixture, ecto_repos: [UpgradeFixture.Repo]

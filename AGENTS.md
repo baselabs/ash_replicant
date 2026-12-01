@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # AshReplicant — AI Agent & Contributor Guide
 
 Critical Rules are binding; each rule's mechanism lives in the ADR it cites (`docs/adr/`). The

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # ash_replicant usage rules
 
 _An Ash adapter for the `replicant` CDC framework — the "`ash_postgres` of

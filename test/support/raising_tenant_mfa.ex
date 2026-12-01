@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.RaisingTenantMfa do
   @moduledoc false
   # Raises ONLY on the old side shape (no tenant_key key present) — the B4

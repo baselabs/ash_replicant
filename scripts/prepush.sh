@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 # prepush — compile first, then collect every independent gate's result.
 #
 # Always runs: format, warnings-as-errors compile, release checkers,

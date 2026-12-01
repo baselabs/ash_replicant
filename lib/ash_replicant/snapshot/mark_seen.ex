@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Snapshot.MarkSeen do
   @moduledoc """
   The package-owned change that stamps snapshot provenance onto a row (S01,

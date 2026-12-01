@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.DoctorTaskTest do
   @moduledoc """
   The two operator commands: option parsing, the shared canonical report behind

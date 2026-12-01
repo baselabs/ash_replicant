@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Resolver do
   @moduledoc """
   Runtime resolution for the AshReplicant sink — the tenant/classification layer

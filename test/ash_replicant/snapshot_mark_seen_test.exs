@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.SnapshotMarkSeenTest do
   @moduledoc """
   S01 runtime tier for `AshReplicant.Snapshot.MarkSeen` (ADR-0017): the only

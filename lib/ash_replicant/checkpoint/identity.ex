@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Checkpoint.Identity do
   @moduledoc """
   The canonical publication/resolver contract: what THIS adapter maps, as

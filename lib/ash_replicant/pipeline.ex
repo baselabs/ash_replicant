@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Pipeline do
   @moduledoc """
   The generated operator wiring: a host supervisor for one sink's pipeline owner.

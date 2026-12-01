@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.CensusOwnerTest do
   @moduledoc """
   C01 (ADR-0019): the owner's census schedule, its bounded dispatch, the

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.AppendOriginTest do
   @moduledoc """
   The append sink's kind, its declared initial state, and the immutable origin

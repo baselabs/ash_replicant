@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Sink do
   @moduledoc """
   Generates a `Replicant.Sink` implementation bound to a host's config.

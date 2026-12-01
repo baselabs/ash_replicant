@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.DecoderSource do
   @moduledoc """
   DDL and identity reads on a direct Postgrex connection to the decoder

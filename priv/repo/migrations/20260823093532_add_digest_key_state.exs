@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.TestRepo.Migrations.AddDigestKeyState do
   @moduledoc """
   Updates resources based on their most recent snapshots.

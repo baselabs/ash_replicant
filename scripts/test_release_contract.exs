@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 implementation =
   System.get_env("ASH_REPLICANT_RELEASE_CONTRACT_IMPLEMENTATION") ||
     Path.join(__DIR__, "assert_release_contract.exs")

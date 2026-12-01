@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.SandboxModeTest do
   @moduledoc """
   The TestRepo sandbox mode belongs to the whole pool, and ExUnit runs modules

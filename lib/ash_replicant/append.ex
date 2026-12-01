@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Append do
   @moduledoc """
   Applies one `%Replicant.Change{}` to an immutable APPEND target (ADR-0018).

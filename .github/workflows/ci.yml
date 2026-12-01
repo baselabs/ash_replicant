@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 name: CI
 
 # One run per kci/<commit> candidate. The qualified check is the only landing verdict;

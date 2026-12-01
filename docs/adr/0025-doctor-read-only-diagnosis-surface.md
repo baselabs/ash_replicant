@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 25. The diagnosis surface is read-only, an adapter, and never guesses
 
 Date: 2026-09-28 (authored on documentation reconciliation; the decision

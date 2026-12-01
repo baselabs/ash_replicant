@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Apply.Scd2 do
   @moduledoc """
   SCD2 (validity-windowed) apply strategy, dispatched from `Apply.apply_change/3` when

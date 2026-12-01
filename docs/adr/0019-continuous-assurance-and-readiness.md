@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+
+SPDX-License-Identifier: MIT
+-->
+
 # 19. Continuous assurance and readiness reuse the pipeline owner
 
 Date: 2026-08-19

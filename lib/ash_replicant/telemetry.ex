@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Telemetry do
   @moduledoc """
   Value-free telemetry. Owns the metadata allowlist — the single enforcement

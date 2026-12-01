@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.SnapshotTenantScopeTest do
   @moduledoc """
   Completion-time scope enumeration and SCD2 retirement (S02, ADR-0017).

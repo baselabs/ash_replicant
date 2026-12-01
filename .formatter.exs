@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 replicant_locals_without_parens = [
   append_action: 1,
   append_attempt_attribute: 1,

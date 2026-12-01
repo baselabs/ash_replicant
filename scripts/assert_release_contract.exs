@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 unless Code.ensure_loaded?(AshReplicant.DependencyRequirements) do
   Code.require_file(Path.expand("../lib/ash_replicant/dependency_requirements.ex", __DIR__))
 end

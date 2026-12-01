@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.ValidateHistoryTest do
   use ExUnit.Case, async: true
   import Spark.Test, only: [assert_dsl_error: 2, refute_dsl_errors: 1]

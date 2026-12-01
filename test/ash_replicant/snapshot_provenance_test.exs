@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.SnapshotProvenanceTest do
   @moduledoc """
   S01 unit tier: the versioned keyed snapshot fingerprint and its canonical

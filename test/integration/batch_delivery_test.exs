@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.BatchMarqueeSink do
   @moduledoc false
   # C2's own marquee sink: the SCD1 mirror + message routing surface of the

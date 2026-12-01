@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.SnapshotPipelineTest do
   @moduledoc """
   The v1 snapshot pipeline, observed through PUBLIC boundaries only: Replicant/

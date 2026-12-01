@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.CheckpointPolicyTest do
   @moduledoc """
   Database-free introspection and strict-check enforcement for the generated

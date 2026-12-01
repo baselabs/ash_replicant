@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Checkpoint do
   @moduledoc """
   `use AshReplicant.Checkpoint, repo: MyApp.Repo, domain: MyApp.Domain` generates the

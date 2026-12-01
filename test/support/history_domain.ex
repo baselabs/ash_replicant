@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.HistoryDomain do
   @moduledoc """
   A separate domain for SCD2 history-mirror fixtures. `OrderVersion` faithfully

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.Marquee do
   @moduledoc "Fixtures for the effect-once marquee: source table + publication, mirror resource, sink."
 

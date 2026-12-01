@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Test.CloakVault do
   @moduledoc """
   Test-only Cloak vault with a fixed, deterministic AES-256-GCM key, for the

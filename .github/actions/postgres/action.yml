@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 name: PostgreSQL
 description: Start or remove this job's disposable engine or declared compatibility server
 inputs:

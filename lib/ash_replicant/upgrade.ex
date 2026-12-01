@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshReplicant.Upgrade.Error do
   @moduledoc "A value-free structural refusal from the package upgrade planner."
 
