@@ -529,15 +529,11 @@ defmodule AshReplicant.Status do
     context = Destination.action_context(config)
 
     result =
-      Destination.with_repo_binding(config, fn ->
-        config.repo.transaction(
-          fn ->
-            tombstone_write(config, context, system_id, database, tombstone)
-          end,
-          timeout: @durable_write_budget,
-          pool_timeout: @durable_write_budget
-        )
-      end)
+      Destination.transaction(
+        config,
+        fn -> tombstone_write(config, context, system_id, database, tombstone) end,
+        @durable_write_budget
+      )
 
     case result do
       {:ok, _} -> :ok

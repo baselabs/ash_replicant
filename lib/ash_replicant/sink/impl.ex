@@ -2209,17 +2209,7 @@ defmodule AshReplicant.Sink.Impl do
 
   defp action_context(config), do: AshReplicant.Destination.action_context(config)
 
-  # Every destination transaction binds the ADMITTED dynamic repo through
-  # the process dictionary (Destination.with_repo_binding/2) — the
-  # transaction ENTRY opens on the bound instance. A bare
-  # `config.repo.transaction` would open on the static module's default
-  # instance while the admitted effects belong to the instance
-  # (cross-vendor REL02 sibling sweep).
-  defp txn(config, fun, opts) do
-    Destination.with_repo_binding(config, fn ->
-      config.repo.transaction(fun, opts)
-    end)
-  end
+  defp txn(config, fun, opts), do: Destination.transaction(config, fun, opts[:timeout])
 
   defp snapshot_action_context(config, snapshot_lsn, ordinal_base) do
     config

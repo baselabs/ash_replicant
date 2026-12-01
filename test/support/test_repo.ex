@@ -17,6 +17,15 @@ defmodule AshReplicant.TestRepo do
   def start_attempt_key, do: @start_attempt_key
 
   @impl true
+  def on_transaction_begin(reason) do
+    if Process.get({__MODULE__, :observe_transaction_begin}) do
+      send(self(), {:destination_transaction_began, get_dynamic_repo(), reason})
+    end
+
+    :ok
+  end
+
+  @impl true
   def min_pg_version do
     Version.parse!(System.fetch_env!("EXPECTED_PG_MAJOR") <> ".0.0")
   end

@@ -411,10 +411,8 @@ defmodule AshReplicant.Horizon do
     slot = config.slot_name
 
     result =
-      with_repo_binding(config, fn ->
-        config.repo.transaction(fn ->
-          witness_write(config, context, system_id, database, slot, encoded)
-        end)
+      Destination.transaction(config, fn ->
+        witness_write(config, context, system_id, database, slot, encoded)
       end)
 
     case result do

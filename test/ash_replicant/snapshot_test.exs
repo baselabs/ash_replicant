@@ -81,6 +81,13 @@ defmodule AshReplicant.SnapshotTest do
     assert %Order{} = Ash.get!(Order, "1", authorize?: false)
   end
 
+  test "snapshot delivery runs the Repo's AshPostgres transaction hook" do
+    Process.put({TestRepo, :observe_transaction_begin}, true)
+
+    assert :ok = Sink.handle_snapshot([snap("ash_transaction")], ctx(true))
+    assert_received {:destination_transaction_began, TestRepo, %{type: :custom}}
+  end
+
   test "a snapshot batch with a failing row RAISES (stop_on_error), never silently swallows" do
     Ash.create!(Order, %{id: "ghost", note: "old"}, action: :create, authorize?: false)
 

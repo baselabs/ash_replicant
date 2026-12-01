@@ -350,6 +350,16 @@ defmodule AshReplicant.Destination do
     end
   end
 
+  @doc false
+  @spec transaction(map(), (-> term()), timeout() | nil) :: {:ok, term()} | {:error, term()}
+  def transaction(config, fun, timeout \\ nil) do
+    with_repo_binding(config, fn ->
+      # Invoke the admitted resource's native transaction callback. Preserve
+      # Repo rollback results and the caller's explicit notification policy.
+      AshPostgres.DataLayer.transaction(config.checkpoint_resource, fun, timeout)
+    end)
+  end
+
   # The instance eligible for CROSS-PROCESS binding: an explicit
   # `:dynamic_repo` that is an OWNED dynamic instance of the repo AND is not
   # the module default (the default needs no binding; the admitting

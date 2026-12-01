@@ -375,7 +375,7 @@ defmodule AshReplicant do
     filter = checkpoint_identity_filter(config, identity)
 
     result =
-      config.repo.transaction(fn ->
+      Destination.transaction(config, fn ->
         case locked_slot_rows(config) do
           [] -> insert_adopted_row!(config, filter, commit_lsn)
           [row] -> verify_adopted_row!(config, filter, row, commit_lsn)
@@ -452,7 +452,7 @@ defmodule AshReplicant do
     filter = checkpoint_identity_filter(config, identity)
 
     result =
-      config.repo.transaction(fn ->
+      Destination.transaction(config, fn ->
         for row <- locked_triple_rows(config, filter) do
           Ash.destroy!(row,
             action: :operator_reset,
@@ -471,7 +471,7 @@ defmodule AshReplicant do
     filter = checkpoint_identity_filter(config, identity)
 
     result =
-      config.repo.transaction(fn ->
+      Destination.transaction(config, fn ->
         case locked_triple_rows(config, filter) do
           [%{source_timeline: stored}] = rows when is_integer(stored) ->
             rebind_timeline_rows!(config, rows, stored, timeline_id)

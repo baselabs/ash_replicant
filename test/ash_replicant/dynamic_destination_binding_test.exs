@@ -179,7 +179,10 @@ defmodule AshReplicant.DynamicDestinationBindingTest do
         dynamic_repo: generation.dynamic_repo
       })
 
+    Process.put({TestRepo, :observe_transaction_begin}, true)
+
     assert :ok = Horizon.rebind_key_state(runtime)
+    assert_received {:destination_transaction_began, @dyn, %{type: :custom}}
     assert [[row]] = dyn_row!("digest_key_state")
     assert is_binary(row) and byte_size(row) > 0
   end
