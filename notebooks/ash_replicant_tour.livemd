@@ -9,7 +9,7 @@ SPDX-License-Identifier: MIT
 ```elixir
 Mix.install([
   # This notebook lives in `notebooks/`, so `..` is the repo root. Swap for
-  # `{:ash_replicant, "~> 2.1.0"}` to use the Hex package once it is published.
+  # `{:ash_replicant, "~> 3.0.0"}` to use the Hex package once it is published.
   {:ash_replicant, path: Path.join(__DIR__, "..")},
   {:kino, "~> 0.14"}
 ])
@@ -77,7 +77,7 @@ tangible and §11–§14 cover the later ones:
 
 ```elixir
 AshReplicant.version()
-# => "2.1.0"
+# => "3.0.0"
 ```
 
 ## 3 · The value-free boundary (rule 4)

@@ -13,6 +13,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-01
+
+### Breaking
+
+- Start options and `use AshReplicant.Sink` / `use AshReplicant.Pipeline` options are
+  admitted through declared Spark option schemas. Unknown, duplicate and malformed keys
+  are refused (`{:error, :config_invalid}` at start, `ArgumentError` at compile time)
+  where 2.x dropped or collapsed them. Remove unknown and duplicated keys before upgrading.
+- A missing `:sink` or `:otp_app` in `use AshReplicant.Pipeline` raises a value-free
+  `ArgumentError` naming the key instead of `KeyError`.
+- Coverage preflight refuses a scalar source column mapped to an array attribute and an
+  array source column mapped to a scalar attribute. Align the shapes before upgrading.
+- `mix ash_replicant.upgrade` renders the checkpoint snapshot through AshPostgres, so the
+  compiled checkpoint resource must belong to one of the selected Repo's configured domains.
+- Activation refuses a non-global context-multitenant target for tenantless truncate and
+  append-frontier SQL.
+
 ### Changed
 
 - Run Ash-style `mix check` in Quick and qualification, including Spark formatter
@@ -22,7 +39,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Report invalid global resource changes at their Ash DSL section.
-
 - Run destination SQL against the admitted dynamic Repo instance.
 - Resolve destination tables without a declared schema through the Repo search path.
   Global context targets use the Repo search path. Activation refuses non-global
@@ -2068,7 +2084,8 @@ sensitive-column verification.
   `usage-rules.md`, `CONTRIBUTING.md`, `LICENSE`, `NOTICE`; tracked charter at
   `docs/CHARTER.md`.
 
-[Unreleased]: https://github.com/baselabs/ash_replicant/compare/baselabs_ash_replicant-v2.1.0...HEAD
+[Unreleased]: https://github.com/baselabs/ash_replicant/compare/baselabs_ash_replicant-v3.0.0...HEAD
+[3.0.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v3.0.0
 [2.1.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v2.1.0
 [2.0.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v2.0.0
 [1.7.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v1.7.0
