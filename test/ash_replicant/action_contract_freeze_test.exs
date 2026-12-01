@@ -5,10 +5,8 @@ defmodule AshReplicant.ActionContractFreezeTest do
   its verified properties, and the append/message rows that stay ABSENT until
   C1/C4. A behavior change to any cell goes red HERE first.
 
-  Rows cite their enforcement points; where the property is behavioral (an
-  applied write's authorization or notification posture) the freeze pins the
-  CODE shape (source-pin) and the behavior tests carry the proof — the table
-  is the index, not a duplicate suite.
+  Rows cite their enforcement points. The authorization cases drive the
+  generated sink against policy-bearing resources in PostgreSQL.
   """
 
   use ExUnit.Case, async: true
@@ -18,13 +16,58 @@ defmodule AshReplicant.ActionContractFreezeTest do
   alias AshReplicant.Destination
   alias AshReplicant.Telemetry
   alias AshReplicant.Test.DestinationFixtures
-  alias AshReplicant.Test.{Order, OrderVersion}
+  alias AshReplicant.Test.{AdmittedGeneration, CheckpointPolicied, Order, OrderVersion}
 
   @config %{
     repo: AshReplicant.TestRepo,
     domains: [AshReplicant.Test.Domain],
     checkpoint_resource: AshReplicant.Test.Checkpoint
   }
+
+  defmodule PolicyDomain do
+    @moduledoc false
+    use Ash.Domain, validate_config_inclusion?: false
+
+    resources do
+      resource AshReplicant.ActionContractFreezeTest.PolicyMirror
+    end
+  end
+
+  defmodule PolicyMirror do
+    @moduledoc false
+    use Ash.Resource,
+      domain: PolicyDomain,
+      data_layer: AshPostgres.DataLayer,
+      extensions: [AshReplicant.Resource],
+      authorizers: [Ash.Policy.Authorizer]
+
+    postgres do
+      table "orders"
+      repo AshReplicant.TestRepo
+    end
+
+    replicant do
+      source_table("orders")
+    end
+
+    attributes do
+      attribute :id, :string, primary_key?: true, allow_nil?: false, public?: true
+      attribute :note, :string, public?: true
+    end
+
+    actions do
+      defaults [:read, :destroy, create: :*]
+    end
+  end
+
+  defmodule PolicySink do
+    @moduledoc false
+    use AshReplicant.Sink,
+      repo: AshReplicant.TestRepo,
+      domains: [PolicyDomain],
+      checkpoint_resource: CheckpointPolicied,
+      slot_name: "action_contract_policy"
+  end
 
   setup do
     {:ok, manifest} = Destination.manifest(@config)
@@ -52,13 +95,6 @@ defmodule AshReplicant.ActionContractFreezeTest do
                "#{inspect(entry.resource)}.#{entry.action} must never carry a tenancy bypass"
       end
     end
-
-    test "locked reads authorize with the explicit false literal (source-pin)" do
-      source = File.read!("lib/ash_replicant/sink/impl.ex")
-
-      assert source =~ "authorize?: false",
-             "the locked admission read must keep its explicit literal"
-    end
   end
 
   describe "row: primary create (upsert)" do
@@ -83,11 +119,73 @@ defmodule AshReplicant.ActionContractFreezeTest do
 
       assert {:ok, %{invocation: :upsert}} = Context.operation_context(config, change, :upsert)
     end
+  end
 
-    test "applies under the sink's authorize?: false posture (source-pin of the flag plumbing)" do
-      source = File.read!("lib/ash_replicant/apply.ex")
-      assert source =~ "authorize?: config.authorize?"
-      assert source =~ "authorize?: false" or source =~ "config.authorize?"
+  describe "sink authorization against live policies" do
+    @describetag :integration
+
+    setup do
+      :ok = Ecto.Adapters.SQL.Sandbox.checkout(AshReplicant.TestRepo)
+      generation = AdmittedGeneration.put!(PolicySink)
+      slot = generation.sink_config.slot_name
+
+      on_exit(fn -> :persistent_term.erase({AshReplicant, slot}) end)
+
+      identity = %Replicant.SessionIdentity{
+        system_identifier: generation.source_identity.system_identifier,
+        timeline_id: 1,
+        current_lsn: 0,
+        database: generation.source_identity.database
+      }
+
+      assert :ok =
+               PolicySink.handle_session_identity(identity, %{
+                 slot_name: slot,
+                 publication: generation.source_set.publication
+               })
+
+      %{
+        checkpoint_key: %{
+          source_system_id: identity.system_identifier,
+          source_database: identity.database,
+          slot_name: slot
+        }
+      }
+    end
+
+    test "the locked checkpoint read bypasses a policy that denies the sink actor", %{
+      checkpoint_key: key
+    } do
+      assert {:error, %Ash.Error.Forbidden{}} =
+               Ash.get(CheckpointPolicied, key, authorize?: true)
+
+      assert {:ok, 100} =
+               PolicySink.handle_transaction(%Replicant.Transaction{commit_lsn: 100, changes: []})
+
+      assert %{commit_lsn: 100} = Ash.get!(CheckpointPolicied, key, authorize?: false)
+    end
+
+    test "the mirrored create bypasses a policy that denies a regular Ash create" do
+      assert {:error, %Ash.Error.Forbidden{}} =
+               Ash.create(PolicyMirror, %{id: "policy_mirror", note: "fixture"}, authorize?: true)
+
+      change = %Replicant.Change{
+        op: :insert,
+        schema: "public",
+        table: "orders",
+        record: %{"id" => "policy_mirror", "note" => "fixture"},
+        commit_lsn: 100,
+        ordinal: 0
+      }
+
+      assert {:ok, 100} =
+               PolicySink.handle_transaction(%Replicant.Transaction{
+                 commit_lsn: 100,
+                 changes: [change]
+               })
+
+      assert %PolicyMirror{note: "fixture"} =
+               Ash.get!(PolicyMirror, "policy_mirror", authorize?: false)
     end
   end
 
