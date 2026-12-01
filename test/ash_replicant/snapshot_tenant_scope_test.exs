@@ -149,6 +149,26 @@ defmodule AshReplicant.SnapshotTenantScopeTest do
         record: %{"id" => id, "org_id" => org, "note" => "n"}
       }
 
+    test "retirement scope enumeration does not emit Ecto query results" do
+      handler = {__MODULE__, make_ref()}
+      event = Keyword.fetch!(TestRepo.config(), :telemetry_prefix) ++ [:query]
+
+      :ok = :telemetry.attach(handler, event, &__MODULE__.observe_scope_query/4, self())
+      on_exit(fn -> :telemetry.detach(handler) end)
+
+      TestRepo.query!("SELECT DISTINCT org_id FROM snap_tenant_orders")
+      assert_received :scope_query
+
+      assert :ok =
+               Sink.handle_snapshot(
+                 [tenant_order("scope_telemetry", "org_a")],
+                 ctx("snap_tenant_orders", true)
+               )
+
+      assert {:ok, _} = Sink.handle_snapshot_complete(@lsn)
+      refute_received :scope_query
+    end
+
     test "retirement inverts stored discriminators for destination-only tenants" do
       for org <- ["org_a", "org_b", "org_c"] do
         Ash.create!(SnapTenantOrder, %{id: "stale_#{org}", org_id: org, note: "old"},
@@ -195,6 +215,14 @@ defmodule AshReplicant.SnapshotTenantScopeTest do
 
       # Fail-closed means nothing was retired, not "most of it was".
       assert Enum.empty?(Enum.filter(SnapshotEffects.all(), &(&1.op == "DELETE")))
+    end
+  end
+
+  @doc false
+  def observe_scope_query(_event, _measurements, %{query: query}, test_pid) do
+    if self() == test_pid and String.contains?(query, "SELECT DISTINCT") and
+         String.contains?(query, "snap_tenant_orders") do
+      send(test_pid, :scope_query)
     end
   end
 

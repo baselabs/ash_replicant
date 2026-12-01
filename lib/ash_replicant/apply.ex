@@ -139,7 +139,10 @@ defmodule AshReplicant.Apply do
         # documents and avoids. Delete on the mirror's own table inside the sink
         # transaction; the schema/table come from the resource DSL (operator trust
         # boundary), never a row value, and idents are quoted.
-        config.repo.query!("DELETE FROM " <> Sql.destination_table(resource))
+        config.repo.query!("DELETE FROM " <> Sql.destination_table(resource), [],
+          log: false,
+          telemetry_event: nil
+        )
 
         :ok
 

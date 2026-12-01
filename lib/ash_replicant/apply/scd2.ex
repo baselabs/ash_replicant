@@ -123,7 +123,9 @@ defmodule AshReplicant.Apply.Scd2 do
         " SET " <>
         sets <>
         " WHERE " <> Sql.quote_identifier(to_lsn) <> " IS NULL",
-      params
+      params,
+      log: false,
+      telemetry_event: nil
     )
 
     :ok
@@ -131,7 +133,10 @@ defmodule AshReplicant.Apply.Scd2 do
 
   defp mirror_wipe(config, resource) do
 
-    config.repo.query!("DELETE FROM " <> Sql.destination_table(resource))
+    config.repo.query!("DELETE FROM " <> Sql.destination_table(resource), [],
+      log: false,
+      telemetry_event: nil
+    )
 
     :ok
   end

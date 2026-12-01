@@ -233,7 +233,7 @@ defmodule AshReplicant.Sink.Impl do
       config.slot_name
     ]
 
-    case config.repo.query!(sql, params) do
+    case config.repo.query!(sql, params, log: false, telemetry_event: nil) do
       %{rows: [[nil]]} -> -1
       %{rows: [[lsn]]} when is_integer(lsn) -> lsn
       _other -> rollback_conflict!(config, :append_frontier_divergent)

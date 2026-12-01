@@ -121,7 +121,9 @@ defmodule AshReplicant.Snapshot.Retirement do
           quoted <>
           " FROM " <>
           Sql.destination_table(resource) <> " WHERE " <> quoted <> " IS NOT NULL",
-        []
+        [],
+        log: false,
+        telemetry_event: nil
       )
 
     {module, function, args} = Ash.Resource.Info.multitenancy_tenant_from_attribute(resource)

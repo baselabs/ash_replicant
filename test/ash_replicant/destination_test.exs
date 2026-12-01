@@ -725,6 +725,15 @@ defmodule AshReplicant.DestinationTest do
                checkpoint_resource: AshReplicant.Test.Checkpoint
              })
 
+    handler = {__MODULE__, make_ref()}
+    event = Keyword.fetch!(AshReplicant.TestRepo.config(), :telemetry_prefix) ++ [:query]
+
+    :ok = :telemetry.attach(handler, event, &__MODULE__.observe_preflight_query/4, self())
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    AshReplicant.TestRepo.query!("SELECT to_regclass($1)", ["pg_catalog.pg_class"])
+    assert_received :onetime_preflight_query
+
     assert :ok = Destination.preflight_onetime(manifest, dynamic_repo)
 
     assert :ok =
@@ -738,6 +747,8 @@ defmodule AshReplicant.DestinationTest do
                )
              end)
              |> elem(1)
+
+    refute_received :onetime_preflight_query
 
     missing_prefix = "missing_#{System.unique_integer([:positive])}"
 
@@ -803,6 +814,13 @@ defmodule AshReplicant.DestinationTest do
                )
              end)
              |> elem(1)
+  end
+
+  @doc false
+  def observe_preflight_query(_event, _measurements, %{query: query}, test_pid) do
+    if self() == test_pid and String.contains?(query, "to_regclass") do
+      send(test_pid, :onetime_preflight_query)
+    end
   end
 
   test "operation keys are closed, deterministic, and sensitive to every identity axis" do

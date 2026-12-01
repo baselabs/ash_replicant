@@ -798,7 +798,8 @@ defmodule AshReplicant.Upgrade.Checkpoint do
     )
   end
 
-  defp query!(repo, sql, params \\ []), do: repo.query!(sql, params, log: false)
+  defp query!(repo, sql, params \\ []),
+    do: repo.query!(sql, params, log: false, telemetry_event: nil)
 
   defp qualified(prefix, table),
     do: Sql.quote_identifier(prefix) <> "." <> Sql.quote_identifier(table)

@@ -1231,6 +1231,13 @@ halts — do not TOAST your tenant column).
   — never the column value, PK, tenant name, or offending data. Column names are
   strings, never atoms.
 
+For the host's AshPostgres actions, configure the admitted Repo's Ecto
+`default_options/1` to include `log: false, telemetry_event: nil`.
+AshPostgres passes these defaults to its Repo reads and writes. Configure
+`log: false` on the Repo as well to silence direct SQL clients such as
+AshOnetime, and keep raw Ecto query events out of telemetry collectors on
+that Repo. Those events can carry query parameters and results.
+
 - **Streaming effect-once is one transaction + watermark dedup.** Every committed
   streaming transaction applies in a single `Repo.transaction`: skip any change
   whose `commit_lsn <= checkpoint`, apply rows, upsert checkpoint atomically. On

@@ -1631,7 +1631,7 @@ defmodule AshReplicant.Destination do
       )
     """
 
-    case SQL.query(dynamic_repo, sql, [claims, responses]) do
+    case SQL.query(dynamic_repo, sql, [claims, responses], log: false, telemetry_event: nil) do
       {:ok, %{rows: [[true, true, true]]}} -> :ok
       _other -> :error
     end
