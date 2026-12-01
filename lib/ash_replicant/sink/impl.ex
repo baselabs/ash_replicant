@@ -1708,19 +1708,12 @@ defmodule AshReplicant.Sink.Impl do
   end
 
   defp apply_mirror_snapshot_batch(config, resource, changes, snapshot_lsn, ordinal_base) do
-    # The load-bearing driver of the split is `tenant_scoped?`: a single bulk
-    # upsert carries one `tenant:`, so a mixed-tenant batch cannot go through bulk
-    # — it MUST apply per-record, each row under its own resolved tenant.
-    # `sensitive?` also routes per-record, but that is belt-and-suspenders:
-    # `Ash.bulk_create` fires AshCloak's before_action too (bulk encrypts), so the
-    # per-record path is conservative here, not a plaintext-leak guard.
-    # `history_scd2?` MUST route per-record too: a bulk upsert of the source columns
-    # can't open a validity window (the NOT-NULL window columns are unpopulated) — the
-    # SCD2 apply path opens one current version per row, stamping `valid_from_lsn` from
-    # the change's `commit_lsn`. Snapshot changes carry `commit_lsn: nil`, so thread the
-    # batch's `snapshot_lsn` onto each change; it is INERT for the SCD1 sensitive/tenant
-    # per-record upsert (which reads only `change.record`).
-    if sensitive?(resource) or tenant_scoped?(resource) or Info.history_scd2?(resource) do
+    # A bulk upsert has one tenant, operation context, and conflict field list.
+    # SCD2 needs a per-row validity window. TOAST omissions need their own
+    # conflict fields so an unchanged ciphertext is never overwritten.
+    if tenant_scoped?(resource) or Info.history_scd2?(resource) or
+         Enum.any?(changes, &(&1.unchanged not in [nil, []])) or
+         (sensitive?(resource) and not cloak_bulk_action?(resource)) do
       changes
       |> Enum.with_index(ordinal_base)
       |> Enum.each(fn {c, ordinal} ->
@@ -1787,6 +1780,18 @@ defmodule AshReplicant.Sink.Impl do
           )
       end
     end
+  end
+
+  # Ash bulk create runs AshCloak's before-action encryption. Keep the
+  # per-row context for classified resources with host action hooks.
+  defp cloak_bulk_action?(resource) do
+    action = Ash.Resource.Info.action(resource, Resolver.upsert_action(resource))
+    changes = Ash.Resource.Info.action_changes(resource, action)
+
+    is_nil(action.manual) and action.touches_resources == [] and action.notifiers == [] and
+      Ash.Resource.Info.notifiers(resource) == [] and
+      Ash.Resource.Info.validations(resource, :create) == [] and changes != [] and
+      Enum.all?(changes, &match?(%{change: {AshCloak.Changes.Encrypt, _opts}}, &1))
   end
 
   defp sensitive?(resource) do

@@ -183,31 +183,85 @@ defmodule AshReplicant.SnapshotTest do
     :telemetry.detach(ref)
   end
 
-  test "a sensitive-resource snapshot routes per-record so AshCloak encrypts (no plaintext)" do
+  test "eligible Cloak snapshots encrypt a batch in one statement and preserve unchanged TOAST" do
     start_supervised!(Vault)
+    sctx = %{snapshot_lsn: 600, table: "public.secret_orders", first_for_table?: true}
+    capture_secret_insert_count!()
 
+    first = secret_snapshot(%{"id" => "sec1", "pan" => "fixture-first"})
+    second = secret_snapshot(%{"id" => "sec2", "pan" => "fixture-second"})
+
+    assert :ok = Sink.handle_snapshot([first, second], sctx)
+    assert %{rows: [[1, true]]} =
+             TestRepo.query!("SELECT last_value, is_called FROM snapshot_secret_inserts")
+
+    ciphertext = encrypted_pan!("sec1")
+    assert is_binary(ciphertext)
+    refute ciphertext == "fixture-first"
+
+    assert Ash.get!(Secret, "sec1", load: [:pan], authorize?: false).pan == "fixture-first"
+
+    assert Ash.get!(Secret, "sec2", load: [:pan], authorize?: false).pan == "fixture-second"
+
+    unchanged = %{secret_snapshot(%{"id" => "sec1"}) | unchanged: ["pan"]}
+    changed = secret_snapshot(%{"id" => "sec2", "pan" => "fixture-updated"})
+
+    assert :ok = Sink.handle_snapshot([changed, unchanged], %{sctx | first_for_table?: false})
+    assert encrypted_pan!("sec1") == ciphertext
+
+    assert Ash.get!(Secret, "sec2", load: [:pan], authorize?: false).pan == "fixture-updated"
+  end
+
+  test "a failing Cloak snapshot batch rolls back its valid rows" do
+    start_supervised!(Vault)
     sctx = %{snapshot_lsn: 600, table: "public.secret_orders", first_for_table?: true}
 
-    change = %Replicant.Change{
-      op: :snapshot,
-      schema: "public",
-      table: "secret_orders",
-      record: %{"id" => "sec1", "pan" => "4111111111111111"}
-    }
+    capture_secret_insert_count!()
 
-    assert :ok = Sink.handle_snapshot([change], sctx)
+    good =
+      for index <- 1..100 do
+        secret_snapshot(%{"id" => "cloak_rollback_#{index}", "pan" => "fixture-first"})
+      end
 
-    # raw ciphertext is stored, NOT the plaintext PAN
-    %Postgrex.Result{rows: [[enc]]} =
-      TestRepo.query!("SELECT encrypted_pan FROM secret_orders WHERE id = $1", ["sec1"])
+    bad = secret_snapshot(%{"id" => nil, "pan" => "fixture-invalid"})
 
-    refute is_nil(enc)
-    assert is_binary(enc)
-    refute enc == "4111111111111111"
+    assert {:error, %AshReplicant.Error{}} = Sink.handle_snapshot(good ++ [bad], sctx)
 
-    # and it decrypts back to the plaintext (AshCloak fired)
-    assert Secret |> Ash.get!("sec1", load: [:pan], authorize?: false) |> Map.get(:pan) ==
-             "4111111111111111"
+    # The sequence survives rollback and proves the first batch reached PostgreSQL.
+    assert %{rows: [[1, true]]} =
+             TestRepo.query!("SELECT last_value, is_called FROM snapshot_secret_inserts")
+
+    assert Ash.get!(Secret, "cloak_rollback_1", authorize?: false, error?: false) == nil
+  end
+
+  defp secret_snapshot(record) do
+    %Replicant.Change{op: :snapshot, schema: "public", table: "secret_orders", record: record}
+  end
+
+  defp encrypted_pan!(id) do
+    %{rows: [[ciphertext]]} =
+      TestRepo.query!("SELECT encrypted_pan FROM secret_orders WHERE id = $1", [id])
+
+    ciphertext
+  end
+
+  defp capture_secret_insert_count! do
+    TestRepo.query!("CREATE TEMP SEQUENCE snapshot_secret_inserts")
+
+    TestRepo.query!("""
+    CREATE FUNCTION pg_temp.count_snapshot_secret_inserts() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      PERFORM nextval('pg_temp.snapshot_secret_inserts');
+      RETURN NULL;
+    END
+    $$
+    """)
+
+    TestRepo.query!("""
+    CREATE TRIGGER count_snapshot_secret_inserts
+    AFTER INSERT ON secret_orders FOR EACH STATEMENT
+    EXECUTE FUNCTION pg_temp.count_snapshot_secret_inserts()
+    """)
   end
 
   test "a non-global multitenant snapshot applies each row under its own tenant, clearing nothing" do

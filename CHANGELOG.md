@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Honor the AshPostgres Repo transaction hook for destination and checkpoint operations.
 - Refuse scalar-to-array and array-to-scalar source coverage mismatches during preflight.
 - Validate the same Replicant options in startup and doctor. Doctor handles nil connection parameters.
+- Bulk-upsert eligible AshCloak snapshot rows with Ash encryption and preserve unchanged TOAST.
 
 ## [2.1.0] - 2026-11-29
 
