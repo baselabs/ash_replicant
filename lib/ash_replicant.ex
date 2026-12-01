@@ -48,7 +48,8 @@ defmodule AshReplicant do
   `AshReplicant.PipelineOwner` that monitors it. `opts`:
 
     * `:sink` — a module built with `use AshReplicant.Sink` (carries repo/domains/checkpoint/slot).
-    * `:connection` — Postgrex opts (point at a standby).
+    * `:connection` — required nonempty Postgrex opts (point at a standby).
+      Transport options are validated before destination admission.
     * `:publication` — replication identifier.
     * `:source_identity` — required PostgreSQL system/database identity expected
       from the actual replication session, as

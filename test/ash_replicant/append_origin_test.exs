@@ -252,6 +252,7 @@ defmodule AshReplicant.AppendOriginTest do
       assert {:error, :sink_kind_mixed} =
                AshReplicant.start_link(
                  sink: AshReplicant.AppendOriginTest.MixedSink,
+                 connection: [database: @db],
                  source_identity: [system_identifier: @sys, database: @db],
                  publication: ["test_publication"]
                )
@@ -261,6 +262,7 @@ defmodule AshReplicant.AppendOriginTest do
       assert {:error, :sink_kind_mixed} =
                AshReplicant.start_link(
                  sink: AshReplicant.AppendOriginTest.MirrorOverAppendSink,
+                 connection: [database: @db],
                  source_identity: [system_identifier: @sys, database: @db],
                  publication: ["test_publication"]
                )
@@ -270,6 +272,7 @@ defmodule AshReplicant.AppendOriginTest do
       assert {:error, :initial_state_mismatch} =
                AshReplicant.start_link(
                  sink: SnapshotIntentSink,
+                 connection: [database: @db],
                  source_identity: [system_identifier: @sys, database: @db],
                  publication: ["test_publication"]
                )
@@ -279,6 +282,7 @@ defmodule AshReplicant.AppendOriginTest do
       assert {:error, :initial_state_mismatch} =
                AshReplicant.start_link(
                  sink: GoForwardSink,
+                 connection: [database: @db],
                  source_identity: [system_identifier: @sys, database: @db],
                  publication: ["test_publication"],
                  snapshot: true

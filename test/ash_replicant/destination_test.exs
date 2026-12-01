@@ -993,6 +993,7 @@ defmodule AshReplicant.DestinationTest do
     assert {:error, {:destination_repo_dynamic, DestinationFixtures.Auxiliary}} =
              AshReplicant.start_link(
                sink: DestinationFixtures.Sink,
+               connection: [database: "source"],
                source_identity: [system_identifier: "destination-system", database: "source"],
                publication: "destination_publication"
              )

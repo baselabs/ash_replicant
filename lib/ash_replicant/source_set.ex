@@ -27,8 +27,7 @@ defmodule AshReplicant.SourceSet do
   @transport_options [
     connection: [
       type: {:list, :any},
-      required: true,
-      doc: "Postgrex connection options for the source."
+      doc: "Required Postgrex connection options for the source."
     ],
     publication: [type: @table_set_type, doc: "One or more pgoutput publications."],
     decoder: [type: {:in, [:pgoutput, :pglogical]}, doc: "Defaults to pgoutput."],
@@ -55,12 +54,13 @@ defmodule AshReplicant.SourceSet do
     failover: [type: :boolean, doc: "Enable a PostgreSQL failover replication slot."]
   ]
 
+  # The sink can report an upgrade requirement before the identity and connection
+  # are required by their respective admission steps.
   @start_options [
                    sink: [type: :module, required: true, doc: "Generated AshReplicant sink."],
                    source_identity: [
                      type: :keyword_list,
-                     required: true,
-                     doc: "Expected PostgreSQL system_identifier and database."
+                     doc: "Required expected PostgreSQL system_identifier and database."
                    ],
                    census: [type: :keyword_list, doc: "Continuous invariant census options."]
                  ] ++ @transport_options
