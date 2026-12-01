@@ -404,11 +404,10 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     assert_valid!()
 
-    # A ninth, non-allowlisted apply_ledger occurrence anywhere in lib/ fails
-    # the B5 absence scan (the gate's red direction).
+    # An extra apply_ledger occurrence anywhere in lib/ fails the B5 absence scan.
     prepare_fixture()
     rogue = fixture_path(Path.join(["lib", "ash_replicant", "rogue.ex"]))
-    File.write!(rogue, "# apply_ledger (rogue third occurrence)\n")
+    File.write!(rogue, "# apply_ledger (rogue occurrence)\n")
     assert_invalid!()
 
     prepare_fixture()

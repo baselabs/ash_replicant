@@ -749,11 +749,9 @@ defmodule AshReplicant.ReleaseContract do
     allowed_hits =
       MapSet.new([
         {sink_path, "legacy_apply_ledger? = Keyword.has_key?(opts, :apply_ledger)"},
-        {sink_path,
-         "# removed `apply_ledger`) must surface as a compile-time failure on the host,"},
-        {sink_path, ":apply_ledger"},
-        {sink_path, "\"legacy :apply_ledger marker\""},
-        {sink_path, "legacy_apply_ledger?: unquote(legacy_apply_ledger?)"},
+        {sink_path, "apply_ledger: [type: :any, private?: true]"},
+        {sink_path, ~S|#{Spark.Options.docs(Keyword.delete(@options, :apply_ledger))}|},
+        {sink_path, "legacy_apply_ledger?: legacy_apply_ledger?"},
         {root_path, "%{legacy_apply_ledger?: true} ->"},
         {task_path, "compile-only `apply_ledger` marker from each explicitly bound legacy sink."},
         {task_path, "{:ok, options} <- CodeKeyword.remove_keyword_key(options, :apply_ledger) do"}
@@ -762,7 +760,7 @@ defmodule AshReplicant.ReleaseContract do
     actual_hits = MapSet.new(ledger_hits, fn {path, _line, content} -> {path, content} end)
 
     assert(
-      length(ledger_hits) == 8 and actual_hits == allowed_hits,
+      length(ledger_hits) == 7 and actual_hits == allowed_hits,
       "apply_ledger must appear ONLY in the exact compile-only upgrade compatibility surface, found: #{inspect(ledger_hits)}"
     )
 
