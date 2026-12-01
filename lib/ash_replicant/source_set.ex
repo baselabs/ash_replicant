@@ -6,9 +6,8 @@ defmodule AshReplicant.SourceSet do
 
   The default `:pgoutput` decoder uses `publication:`; `:pglogical` uses
   `replication_sets:`. The census needs the table set before transport
-  startup. This module checks its presence and shape; the catalog query
-  builders validate identifiers. Replicant validates decoder capabilities
-  and cross-decoder options among the supported decoders.
+  startup. Replicant validates the same transport options for activation and
+  doctor, including the decoder, identifiers and cross-decoder constraints.
 
   Activation and doctor check Replicant's supported source releases before
   querying any decoder-specific catalogs.
@@ -17,6 +16,21 @@ defmodule AshReplicant.SourceSet do
   @table_set_keys %{pgoutput: :publication, pglogical: :replication_sets}
   @decoders Map.keys(@table_set_keys)
   @removed_options [:tables, :allow_keyless_tables, :schema_check_interval]
+
+  @replicant_option_keys [
+    :connection,
+    :publication,
+    :decoder,
+    :replication_sets,
+    :go_forward_only,
+    :snapshot,
+    :messages,
+    :batch_delivery,
+    :streaming,
+    :max_inflight_lag,
+    :max_command_retries,
+    :failover
+  ]
 
   defstruct decoder: :pgoutput,
             publication: nil,
@@ -38,38 +52,41 @@ defmodule AshReplicant.SourceSet do
     end
   end
 
-  @doc """
-  Normalize `start_link` options into the admitted source set, or the
-  transport's own `:config_invalid` grammar atom. A single name normalizes to
-  a one-element list (the publication precedent).
-  """
-  @spec normalize(keyword()) :: {:ok, t()} | {:error, :config_invalid}
-  def normalize(opts) when is_list(opts) do
-    case invalid_option(opts) do
-      nil -> normalize_for(Keyword.get(opts, :decoder, :pgoutput), opts)
-      _key -> {:error, :config_invalid}
-    end
+  @doc false
+  @spec transport_options(keyword(), module(), String.t()) :: keyword()
+  def transport_options(opts, sink, slot_name) do
+    opts
+    |> Keyword.take(@replicant_option_keys ++ @removed_options)
+    |> Keyword.merge(slot_name: slot_name, sink: sink)
+    |> default_messages(sink)
   end
 
-  def normalize(_opts), do: {:error, :config_invalid}
-
-  defp normalize_for(:pgoutput, opts) do
-    with {:ok, publication} <- name_list(Keyword.get(opts, :publication)) do
-      {:ok, %__MODULE__{decoder: :pgoutput, publication: publication}}
-    end
+  # A routed sink opts into pgoutput messages unless the caller sets the flag.
+  defp default_messages(opts, sink) do
+    if function_exported?(sink, :handle_message, 2),
+      do: Keyword.put_new(opts, :messages, true),
+      else: opts
   end
 
-  defp normalize_for(:pglogical, opts) do
-    with {:ok, sets} <- name_list(Keyword.get(opts, :replication_sets)) do
-      {:ok, %__MODULE__{decoder: :pglogical, replication_sets: sets}}
+  @doc false
+  @spec normalize(keyword(), module(), String.t()) :: {:ok, t()} | {:error, atom()}
+  def normalize(opts, sink, slot_name) do
+    case opts |> transport_options(sink, slot_name) |> Replicant.Config.validate() do
+      {:ok, %{decoder: decoder, publication: publication, replication_sets: replication_sets}} ->
+        {:ok,
+         %__MODULE__{
+           decoder: decoder,
+           publication: publication,
+           replication_sets: replication_sets
+         }}
+
+      {:error, %Replicant.Error{reason: reason}} ->
+        {:error, reason}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
-
-  defp name_list(name) when is_binary(name) and name != "", do: {:ok, [name]}
-
-  defp name_list(names) when is_list(names) and names != [], do: {:ok, names}
-
-  defp name_list(_other), do: {:error, :config_invalid}
 
   @doc """
   Which member of the set names the census's table set — the one fact the

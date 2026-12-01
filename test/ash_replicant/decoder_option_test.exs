@@ -142,8 +142,11 @@ defmodule AshReplicant.DecoderOptionTest do
     end
 
     test "cross-decoder table-set keys are forwarded to Replicant's grammar validation" do
-      assert {:error, :config_invalid} =
-               AshReplicant.start_link(start_opts(replication_sets: ["default"]))
+      opts = start_opts(replication_sets: ["default"])
+
+      assert {:error, :config_invalid} = AshReplicant.start_link(opts)
+      assert %{exit_code: 3, checks: [%{name: :invocation, reason: :config_invalid}]} =
+               AshReplicant.preflight(opts)
     end
 
     test "removed decoder options fail before activation and invalidate doctor invocations" do

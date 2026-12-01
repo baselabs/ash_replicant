@@ -154,7 +154,7 @@ defmodule AshReplicant.Doctor do
   defp plan(opts) do
     with {:ok, sink, config} <- planned_sink(opts),
          {:ok, identity} <- planned_identity(Keyword.get(opts, :source_identity)),
-         {:ok, source_set} <- SourceSet.normalize(opts) do
+         {:ok, source_set} <- SourceSet.normalize(opts, sink, config.slot_name) do
       {:ok,
        %{
          sink: sink,

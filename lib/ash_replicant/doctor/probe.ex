@@ -549,10 +549,8 @@ defmodule AshReplicant.Doctor.Probe do
   """
   @spec connection_options(keyword()) :: keyword()
   def connection_options(connection_opts) do
-    parameters =
-      connection_opts
-      |> Keyword.get(:parameters, [])
-      |> Keyword.put(:default_transaction_read_only, "on")
+    parameters = Keyword.get(connection_opts, :parameters) || []
+    parameters = Keyword.put(parameters, :default_transaction_read_only, "on")
 
     connection_opts
     |> Keyword.put(:parameters, parameters)

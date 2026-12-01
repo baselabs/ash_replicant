@@ -151,6 +151,11 @@ defmodule AshReplicant.DoctorProbeTest do
       assert opts[:parameters][:default_transaction_read_only] == "on"
     end
 
+    test "nil parameters still force a read-only session" do
+      assert Probe.connection_options(parameters: nil)[:parameters] ==
+               [default_transaction_read_only: "on"]
+    end
+
     test "bounds the pool and never inherits a caller pool size" do
       opts = Probe.connection_options(hostname: "h", database: "d", pool_size: 25)
 

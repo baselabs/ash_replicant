@@ -2,57 +2,55 @@ defmodule AshReplicant.SourceSetTest do
   @moduledoc """
   The decoder-scoped source table-set admission (ADR-0009 upstream / ADR-0026
   here): ONE home deciding which table-set key the activation census reads,
-  mirroring Replicant 1.4's own per-decoder rule. Presence and shape only —
-  identifier validity is the census SQL builders' own validation (the same
-  split `publication:` always had).
+  using Replicant's own validation and table-set normalization.
   """
   use ExUnit.Case, async: true
 
   alias AshReplicant.SourceSet
 
   test "an absent decoder defaults to pgoutput with the publication rule" do
-    assert {:ok, set} = SourceSet.normalize(publication: "orders_pub")
+    assert {:ok, set} = normalize(publication: "orders_pub")
     assert set.decoder == :pgoutput
     assert set.publication == ["orders_pub"]
     assert set.replication_sets == nil
   end
 
   test "a publication list normalizes unchanged" do
-    assert {:ok, set} = SourceSet.normalize(publication: ["a", "b"])
+    assert {:ok, set} = normalize(publication: ["a", "b"])
     assert set.publication == ["a", "b"]
   end
 
   test "pgoutput without a publication fails with the config atom" do
-    assert SourceSet.normalize([]) == {:error, :config_invalid}
-    assert SourceSet.normalize(publication: "") == {:error, :config_invalid}
-    assert SourceSet.normalize(publication: []) == {:error, :config_invalid}
+    assert normalize([]) == {:error, :config_invalid}
+    assert normalize(publication: "") == {:error, :invalid_identifier}
+    assert normalize(publication: []) == {:error, :config_invalid}
   end
 
   test "pglogical requires replication sets" do
     assert {:ok, set} =
-             SourceSet.normalize(decoder: :pglogical, replication_sets: "default")
+             normalize(decoder: :pglogical, replication_sets: "default")
 
     assert set.decoder == :pglogical
     assert set.replication_sets == ["default"]
     assert set.publication == nil
 
-    assert SourceSet.normalize(decoder: :pglogical) == {:error, :config_invalid}
+    assert normalize(decoder: :pglogical) == {:error, :config_invalid}
 
-    assert SourceSet.normalize(decoder: :pglogical, replication_sets: []) ==
+    assert normalize(decoder: :pglogical, replication_sets: []) ==
              {:error, :config_invalid}
   end
 
   test "an unknown decoder atom fails with the config atom upstream itself uses" do
-    assert SourceSet.normalize(decoder: :pg_logical, publication: "p") ==
+    assert normalize(decoder: :pg_logical, publication: "p") ==
              {:error, :config_invalid}
 
-    assert SourceSet.normalize(decoder: "pglogical", replication_sets: ["default"]) ==
+    assert normalize(decoder: "pglogical", replication_sets: ["default"]) ==
              {:error, :config_invalid}
   end
 
   test "the census table-set decision names which member feeds the census" do
-    {:ok, pgoutput} = SourceSet.normalize(publication: "p")
-    {:ok, pglogical} = SourceSet.normalize(decoder: :pglogical, replication_sets: ["default"])
+    {:ok, pgoutput} = normalize(publication: "p")
+    {:ok, pglogical} = normalize(decoder: :pglogical, replication_sets: ["default"])
 
     assert SourceSet.census_member(pgoutput) == {:publication, ["p"]}
     assert SourceSet.census_member(pglogical) == {:replication_sets, ["default"]}
@@ -70,6 +68,14 @@ defmodule AshReplicant.SourceSetTest do
     for version <- [150_000, 199_999] do
       assert :ok = SourceSet.check_supported_release(version)
     end
+  end
+
+  defp normalize(opts) do
+    SourceSet.normalize(
+      Keyword.put(opts, :connection, database: "postgres"),
+      AshReplicant.Test.Marquee.Sink,
+      "source_set_fixture"
+    )
   end
 
   describe "the pipeline's required-key table derives from the home" do

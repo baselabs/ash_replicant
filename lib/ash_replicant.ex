@@ -610,21 +610,6 @@ defmodule AshReplicant do
 
   def guard_generation(_config), do: generation_error(:generation_guard)
 
-  @replicant_option_keys [
-    :connection,
-    :publication,
-    :decoder,
-    :replication_sets,
-    :go_forward_only,
-    :snapshot,
-    :messages,
-    :batch_delivery,
-    :streaming,
-    :max_inflight_lag,
-    :max_command_retries,
-    :failover
-  ]
-
   # The owner's activation body (ADR-0014): the full validate + preflight +
   # lock chain, run in the STARTING CALLER (PipelineOwner.start_link/1) so
   # start errors return synchronously with the chain's own error shapes and a
@@ -646,7 +631,7 @@ defmodule AshReplicant do
     with {:ok, sink, sink_config} <- validate_sink(opts),
          {:ok, census} <- Census.options(opts),
          {:ok, source_identity} <- validate_source_identity(opts),
-         {:ok, source_set} <- SourceSet.normalize(opts) do
+         {:ok, source_set} <- SourceSet.normalize(opts, sink, sink_config.slot_name) do
       Lease.with(sink_config.slot_name, :exclusive, fn ->
         activate_slot(
           opts,
@@ -1102,30 +1087,12 @@ defmodule AshReplicant do
 
   defp safe_start(opts, slot_name, sink) do
     opts
-    |> Keyword.take(@replicant_option_keys)
-    |> Keyword.merge(slot_name: slot_name, sink: sink)
-    |> default_messages(sink)
+    |> SourceSet.transport_options(sink, slot_name)
     |> Replicant.start_link()
   rescue
     _error -> {:error, :pipeline_start_failed}
   catch
     _kind, _reason -> {:error, :pipeline_start_failed}
-  end
-
-  # C1: a sink that declares a message routing surface gets `messages: true`
-  # on the Replicant pipeline automatically (the pgoutput option gates BOTH
-  # message kinds at the wire; a routed sink that silently received none would
-  # be a config trap). An explicit caller `messages:` opt always wins —
-  # including `false`, and including `true` on a route-less sink, which
-  # Replicant rejects at start (`:messages_unsupported`) fail-closed.
-  defp default_messages(opts, sink) do
-    if Keyword.has_key?(opts, :messages) do
-      opts
-    else
-      if function_exported?(sink, :handle_message, 2),
-        do: Keyword.put(opts, :messages, true),
-        else: opts
-    end
   end
 
   defp safe_stop(slot_name) do

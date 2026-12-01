@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preflight context AshOnetime stores using the protected resource's Ash tenant conversion.
 - Honor the AshPostgres Repo transaction hook for destination and checkpoint operations.
 - Refuse scalar-to-array and array-to-scalar source coverage mismatches during preflight.
+- Validate the same Replicant options in startup and doctor. Doctor handles nil connection parameters.
 
 ## [2.1.0] - 2026-11-29
 
