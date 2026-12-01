@@ -269,6 +269,9 @@ if Code.ensure_loaded?(Igniter) do
         {:ok, snapshot_plan} ->
           classify_source_plan(igniter, plan, snapshot_plan)
 
+        {:error, %Upgrade.Error{} = error} ->
+          {:error, Exception.message(error) <> "; no source was changed"}
+
         :error ->
           {:error,
            "the checkpoint snapshot is missing, foreign, or not the exact 0.4 shape; no source was changed"}
@@ -376,9 +379,6 @@ if Code.ensure_loaded?(Igniter) do
           content = Rewrite.Source.get(source, :content)
 
           cond do
-            Upgrade.current_checkpoint_snapshot?(content, repo) ->
-              {:ok, :already_current}
-
             Upgrade.legacy_checkpoint_snapshot?(content, repo) ->
               migration_number =
                 igniter.rewrite
@@ -399,10 +399,15 @@ if Code.ensure_loaded?(Igniter) do
                  content: Upgrade.render_checkpoint_snapshot(repo)
                }}
 
+            Upgrade.current_checkpoint_snapshot?(content, repo) ->
+              {:ok, :already_current}
+
             true ->
               :error
           end
       end
+    rescue
+      error in Upgrade.Error -> {:error, error}
     end
 
     defp migration_exists?(igniter) do

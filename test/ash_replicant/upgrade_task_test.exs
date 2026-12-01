@@ -7,6 +7,31 @@ defmodule AshReplicant.UpgradeTaskTest.CustomSnapshotRepo do
   def min_pg_version, do: %Version{major: 16, minor: 0, patch: 0}
 end
 
+defmodule MyApp.Repo do
+  use AshPostgres.Repo, otp_app: :ash_replicant, warn_on_missing_ash_functions?: false
+end
+
+defmodule AshReplicant.UpgradeTaskTest.CheckpointDomain do
+  use Ash.Domain, validate_config_inclusion?: false
+
+  resources do
+    resource AshReplicant.UpgradeTaskTest.Checkpoint
+    resource AshReplicant.UpgradeTaskTest.CustomCheckpoint
+  end
+end
+
+defmodule AshReplicant.UpgradeTaskTest.Checkpoint do
+  use AshReplicant.Checkpoint,
+    repo: MyApp.Repo,
+    domain: AshReplicant.UpgradeTaskTest.CheckpointDomain
+end
+
+defmodule AshReplicant.UpgradeTaskTest.CustomCheckpoint do
+  use AshReplicant.Checkpoint,
+    repo: AshReplicant.UpgradeTaskTest.CustomSnapshotRepo,
+    domain: AshReplicant.UpgradeTaskTest.CheckpointDomain
+end
+
 defmodule AshReplicant.UpgradeTaskTest do
   use ExUnit.Case, async: false
 
@@ -76,6 +101,14 @@ defmodule AshReplicant.UpgradeTaskTest do
   """
 
   @binding ~s({"sink":"MyApp.LegacySink","pipeline":"MyApp.Replicant.Pipeline","source_system_id":"source-system","source_database":"source-database"})
+
+  setup do
+    domains = Ash.Info.domains(:ash_replicant)
+    Application.put_env(:ash_replicant, :ash_domains, [__MODULE__.CheckpointDomain])
+
+    on_exit(fn -> Application.put_env(:ash_replicant, :ash_domains, domains) end)
+    :ok
+  end
 
   defp project(application \\ @application, include_snapshot? \\ true) do
     files = %{
@@ -235,6 +268,21 @@ defmodule AshReplicant.UpgradeTaskTest do
       |> Enum.filter(&String.ends_with?(&1, "_upgrade_ash_replicant_0_4_0_to_1_0_0.exs"))
 
     assert length(migration_paths) == 1
+  end
+
+  test "a current snapshot may omit AshPostgres's empty custom statements default" do
+    snapshot =
+      MyApp.Repo
+      |> AshReplicant.Upgrade.render_checkpoint_snapshot()
+      |> Jason.decode!()
+
+    assert snapshot["custom_statements"] == []
+    omitted = snapshot |> Map.delete("custom_statements") |> Jason.encode!()
+
+    assert AshReplicant.Upgrade.current_checkpoint_snapshot?(omitted, MyApp.Repo)
+
+    changed = Map.put(snapshot, "custom_statements", [%{"name" => "fixture-statement"}])
+    refute AshReplicant.Upgrade.current_checkpoint_snapshot?(Jason.encode!(changed), MyApp.Repo)
   end
 
   test "writes the current snapshot beside a repo's configured snapshot history" do

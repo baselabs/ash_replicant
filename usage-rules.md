@@ -1089,7 +1089,9 @@ transition atomic, but it cannot prove an idle old node has been stopped.
 Update the dependency to 1.0.0 and add Igniter as a development dependency if
 the host does not already have it. Current code accepts 0.4.0's `apply_ledger`
 option only as a compile-time upgrade marker and refuses to activate a sink
-that still carries it.
+that still carries it. The selected Repo's configured Ash domains must register
+the compiled checkpoint resource. The task uses AshPostgres to generate that
+resource's current snapshot in a disposable directory before applying its plan.
 
 Run a redacted dry-run first. Repeat `--binding` once for every configured sink;
 each JSON object names the sink, the generated pipeline module, and the source

@@ -1,7 +1,7 @@
 defmodule AshReplicant.Upgrade.Error do
   @moduledoc "A value-free structural refusal from the package upgrade planner."
 
-  @type reason :: :binding_invalid | :version_unsupported
+  @type reason :: :binding_invalid | :version_unsupported | :checkpoint_snapshot_unavailable
   @type t :: %__MODULE__{reason: reason()}
 
   defexception [:reason]
@@ -12,6 +12,9 @@ defmodule AshReplicant.Upgrade.Error do
 
   def message(%__MODULE__{reason: :version_unsupported}),
     do: "AshReplicant supports exactly the 0.4.0 to 1.0.0 package upgrade"
+
+  def message(%__MODULE__{reason: :checkpoint_snapshot_unavailable}),
+    do: "AshPostgres could not generate the checkpoint snapshot from the compiled host domains"
 end
 
 defmodule AshReplicant.Upgrade.Plan do
@@ -161,78 +164,69 @@ defmodule AshReplicant.Upgrade do
     end
   end
 
-  @doc "Render the current host checkpoint resource snapshot without running codegen."
+  @doc """
+  Render the current checkpoint snapshot through the host's installed
+  AshPostgres generator. The Repo and its configured Ash domains must be
+  compiled. The generator uses a disposable path and writes no host files.
+  """
   @spec render_checkpoint_snapshot(module()) :: String.t()
   def render_checkpoint_snapshot(repo) when is_atom(repo) do
-    render_checkpoint_snapshot(repo, installed_ash_postgres_version())
+    domains = repo.config() |> Keyword.fetch!(:otp_app) |> Ash.Info.domains()
+    scratch = Path.join(System.tmp_dir!(), "ash-replicant-" <> temporary_suffix())
+    File.mkdir!(scratch)
+
+    try do
+      render_generated_snapshot(domains, repo, scratch)
+    after
+      File.rm_rf!(scratch)
+    end
+  rescue
+    _exception -> raise Error, reason: :checkpoint_snapshot_unavailable
+  catch
+    _kind, _reason -> raise Error, reason: :checkpoint_snapshot_unavailable
   end
 
-  # The file is the one the host's own `mix ash.codegen` writes for this table:
-  # the resource snapshot after AshPostgres merges every resource on the table,
-  # which gives each attribute `precision` and `scale`, encoded with sorted keys.
-  # Its hash follows the host's AshPostgres: 2.16 and later hash that encoded
-  # file without its hash; earlier versions hash the inspected resource snapshot
-  # from before the merge.
-  @doc false
-  def render_checkpoint_snapshot(repo, ash_postgres_version)
-      when is_atom(repo) and is_binary(ash_postgres_version) do
-    resource_snapshot = checkpoint_snapshot(repo, ash_postgres_version)
-    written_snapshot = merged_snapshot(resource_snapshot)
-
-    hash_input =
-      if Version.match?(ash_postgres_version, ">= 2.16.0"),
-        do: encode_snapshot(written_snapshot),
-        else: inspect(resource_snapshot)
-
-    hash = :sha256 |> :crypto.hash(hash_input) |> Base.encode16()
-
-    written_snapshot
-    |> Map.put(:hash, hash)
-    |> encode_snapshot()
-    |> Kernel.<>("\n")
+  defp temporary_suffix do
+    16 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
   end
 
-  defp merged_snapshot(snapshot) do
-    Map.update!(snapshot, :attributes, fn attributes ->
-      Enum.map(attributes, &Map.merge(&1, %{precision: nil, scale: nil}))
-    end)
+  defp render_generated_snapshot(domains, repo, scratch) do
+    AshPostgres.MigrationGenerator.generate(domains,
+      snapshots_only: true,
+      check: true,
+      quiet: true,
+      no_shell?: true,
+      snapshot_path: scratch,
+      migration_path: Path.join(scratch, "migrations"),
+      tenant_migration_path: Path.join(scratch, "tenant_migrations")
+    )
+
+    raise Error, reason: :checkpoint_snapshot_unavailable
+  rescue
+    error in Ash.Error.Framework.PendingCodegen ->
+      repo_name = repo |> Module.split() |> List.last() |> Macro.underscore()
+      folder = Path.join([scratch, repo_name, "ash_replicant_checkpoints"])
+
+      snapshots =
+        for {path, content} <- error.diff,
+            Path.dirname(path) == folder,
+            checkpoint_snapshot_owner?(content, repo),
+            do: content
+
+      case snapshots do
+        [content] -> content <> "\n"
+        _other -> raise Error, reason: :checkpoint_snapshot_unavailable
+      end
   end
 
-  defp encode_snapshot(snapshot) do
-    snapshot
-    |> Map.update!(:custom_indexes, &snapshot_indexes/1)
-    |> Map.update!(:identities, &snapshot_identities/1)
-    |> ordered_object()
-    |> Jason.encode!(pretty: true)
+  defp checkpoint_snapshot_owner?(content, repo) do
+    repo_name = Atom.to_string(repo)
+
+    match?(
+      {:ok, %{"repo" => ^repo_name, "table" => "ash_replicant_checkpoints", "schema" => nil}},
+      Jason.decode(content)
+    )
   end
-
-  defp ordered_object(value) when is_map(value) do
-    value
-    |> Map.to_list()
-    |> List.keysort(0)
-    |> Enum.map(fn {key, value} -> {key, ordered_object(value)} end)
-    |> Jason.OrderedObject.new()
-  end
-
-  defp ordered_object(value) when is_list(value), do: Enum.map(value, &ordered_object/1)
-  defp ordered_object(value), do: value
-
-  defp snapshot_indexes(indexes) do
-    Enum.map(indexes, fn index ->
-      Map.update!(index, :fields, &snapshot_index_fields/1)
-    end)
-  end
-
-  defp snapshot_index_fields(fields),
-    do: Enum.map(fields, &AshPostgres.CustomIndex.field_to_snapshot/1)
-
-  defp snapshot_identities(identities) do
-    Enum.map(identities, fn identity ->
-      Map.update!(identity, :keys, &snapshot_identity_keys/1)
-    end)
-  end
-
-  defp snapshot_identity_keys(keys), do: Enum.map(keys, &%{type: "atom", value: &1})
 
   # A snapshot is current when AshPostgres would load it as the rendered one. The
   # hash is write-time metadata AshPostgres never reads, and its algorithm
@@ -253,6 +247,7 @@ defmodule AshReplicant.Upgrade do
     snapshot
     |> Map.delete("hash")
     |> Map.put_new("temporal", nil)
+    |> Map.put_new("custom_statements", [])
     |> Map.update("attributes", nil, fn
       attributes when is_list(attributes) -> Enum.map(attributes, &loaded_attribute/1)
       attributes -> attributes
@@ -281,104 +276,6 @@ defmodule AshReplicant.Upgrade do
     else
       _error -> false
     end
-  end
-
-  defp checkpoint_snapshot(repo, ash_postgres_version) do
-    snapshot = %{
-      attributes: checkpoint_attributes(),
-      table: "ash_replicant_checkpoints",
-      repo: repo,
-      schema: nil,
-      multitenancy: %{global: nil, attribute: nil, strategy: nil},
-      check_constraints: [],
-      base_filter: nil,
-      custom_indexes: [
-        %{
-          message: nil,
-          name: "ash_replicant_checkpoints_unique_slot_index",
-          table: nil,
-          include: nil,
-          where: nil,
-          fields: [:slot_name],
-          prefix: nil,
-          unique: true,
-          concurrently: false,
-          error_fields: [:slot_name],
-          all_tenants?: false,
-          nulls_distinct: true,
-          include_base_filter?: true,
-          using: nil
-        }
-      ],
-      custom_statements: [],
-      identities: [
-        %{
-          name: :source_slot,
-          keys: [:source_system_id, :source_database, :slot_name],
-          where: nil,
-          index_name: "ash_replicant_checkpoints_source_slot_index",
-          base_filter: nil,
-          all_tenants?: false,
-          nils_distinct?: true
-        }
-      ],
-      create_table_options: nil,
-      has_create_action: true
-    }
-
-    put_snapshot_shape(snapshot, ash_postgres_version)
-  end
-
-  # The resource snapshot, and so its hash, must be the one the host's own
-  # AshPostgres generator takes. AshPostgres 2.14 added the `temporal` key; 2.13
-  # has none.
-  @doc false
-  def put_snapshot_shape(snapshot, ash_postgres_version) do
-    if Version.match?(ash_postgres_version, ">= 2.14.0"),
-      do: Map.put(snapshot, :temporal, nil),
-      else: snapshot
-  end
-
-  defp installed_ash_postgres_version do
-    :ash_postgres |> Application.spec(:vsn) |> to_string()
-  end
-
-  defp checkpoint_attributes do
-    [
-      attribute(:source_system_id, :text, false, true),
-      attribute(:source_database, :text, false, true),
-      attribute(:slot_name, :text, false, true),
-      attribute(:source_timeline, :bigint),
-      attribute(:publication_contract, :binary),
-      attribute(:publication_fingerprint, :binary),
-      attribute(:commit_lsn, :bigint),
-      attribute(:snapshot_progress, :binary),
-      attribute(:snapshot_state, :binary),
-      attribute(:origin_floor, :bigint),
-      attribute(:terminal_cause, :text),
-      attribute(:terminal_class, :text),
-      attribute(:terminal_at, :utc_datetime_usec),
-      attribute(:digest_key_state, :binary),
-      attribute(:inserted_at, :utc_datetime_usec, false, false,
-        default: ~s|fragment("(now() AT TIME ZONE 'utc')")|
-      ),
-      attribute(:updated_at, :utc_datetime_usec, false, false,
-        default: ~s|fragment("(now() AT TIME ZONE 'utc')")|
-      )
-    ]
-  end
-
-  defp attribute(source, type, allow_nil? \\ true, primary_key? \\ false, opts \\ []) do
-    %{
-      default: Keyword.get(opts, :default, "nil"),
-      size: nil,
-      type: type,
-      source: source,
-      references: nil,
-      primary_key?: primary_key?,
-      allow_nil?: allow_nil?,
-      generated?: false
-    }
   end
 
   defp legacy_attributes?([slot, lsn]) do

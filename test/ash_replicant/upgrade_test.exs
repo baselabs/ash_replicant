@@ -112,14 +112,6 @@ defmodule AshReplicant.UpgradeTest do
     assert Upgrade.next_migration_number(paths) == "20260101000005"
   end
 
-  test "the rendered snapshot follows the host's AshPostgres snapshot shape" do
-    base = %{table: "ash_replicant_checkpoints"}
-
-    refute Map.has_key?(Upgrade.put_snapshot_shape(base, "2.13.1"), :temporal)
-    assert %{temporal: nil} = Upgrade.put_snapshot_shape(base, "2.14.0")
-    assert %{temporal: nil} = Upgrade.put_snapshot_shape(base, "2.14.5")
-  end
-
   test "renders the checkpoint snapshot file the installed AshPostgres generator writes" do
     root =
       Path.join(
@@ -166,19 +158,6 @@ defmodule AshReplicant.UpgradeTest do
 
     assert Enum.map(keys, & &1["value"]) ==
              ~w(source_system_id source_database slot_name)
-  end
-
-  test "a current checkpoint snapshot stays current across AshPostgres's 2.16 hash change" do
-    before_2_16 = Upgrade.render_checkpoint_snapshot(AshReplicant.TestRepo, "2.15.2")
-    since_2_16 = Upgrade.render_checkpoint_snapshot(AshReplicant.TestRepo, "2.16.0")
-
-    refute Jason.decode!(before_2_16)["hash"] == Jason.decode!(since_2_16)["hash"]
-
-    assert Map.delete(Jason.decode!(before_2_16), "hash") ==
-             Map.delete(Jason.decode!(since_2_16), "hash")
-
-    assert Upgrade.current_checkpoint_snapshot?(before_2_16, AshReplicant.TestRepo)
-    assert Upgrade.current_checkpoint_snapshot?(since_2_16, AshReplicant.TestRepo)
   end
 
   test "a checkpoint snapshot missing keys AshPostgres defaults on load is current" do
