@@ -11,8 +11,9 @@ trap 'rm -f "$raw_output"' EXIT
 # Failure diagnosis stays VALUE-FREE: raw captured output may carry unscrubbed
 # values (that is what the gate exists to catch), so a trip PRESERVES the
 # capture to a local file and reports structural facts only — counts, the
-# Result line, authored test names (the formatter's FAILED: lines), the
-# preserved path. Never dump raw lines into CI logs.
+# Result line, authored test names (the formatter's FAILED: lines), crash-report
+# emitter kinds and code-defined names, the preserved path. Never dump raw lines
+# into CI logs.
 preserve_failure() {
   preserved="${TMPDIR:-/tmp}/ash-replicant-structural-failure.$$.log"
   grep '^FAILED: ' "$raw_output" >&2 || true
@@ -49,6 +50,19 @@ connection_banner = "** (DBConnection.ConnectionError) "
 protocol_emitter = re.compile(
     rf"(?:^|\] )Postgrex\.Protocol \({pid}\) disconnected: "
 )
+# A crash report names its emitter by kind and code-defined name, its initial
+# call and its exit reason class. Registered names that are not module names or
+# atoms (via tuples, PIDs) and every reason term beyond its leading atom stay
+# private.
+code_name = re.compile(r"^(?:[A-Z][A-Za-z0-9_.]*|:[a-z][a-z0-9_]*)$")
+terminating = re.compile(
+    r"(?:^|\] )(GenServer|Task|Process|Agent|:gen_statem|:gen_event) (.+?)"
+    rf"(?: \({pid}\))?(?: started from (\S+))? terminating\s*$"
+)
+initial_call = re.compile(
+    r"^Initial Call: ((?:[A-Z][A-Za-z0-9_.]*|:[a-z][a-z0-9_]*)\.[a-z_][A-Za-z0-9_?!]*/[0-9]+)\s*$"
+)
+exit_reason = re.compile(r"^\*\* \((stop|exit|throw)\) (?:\{|%)?:?([a-z][a-z0-9_]*)?")
 frame = re.compile(
     r"^\s+(?:\(([a-z][a-z0-9_]*) [0-9][^ )]*\) )?"
     r"((?:lib|test|src)/[A-Za-z0-9_./-]+\.(?:ex|exs|erl)):(\d+):"
@@ -65,6 +79,20 @@ with open(sys.argv[1], encoding="utf-8", errors="replace") as capture:
             )
             emitter = "postgrex_protocol" if protocol_emitter.search(prefix) else "other"
             print(f"CONNECTION-ERROR: template={template} emitter={emitter}", file=sys.stderr)
+        report = terminating.search(line.rstrip("\n"))
+        if report:
+            kind, name, origin = report.groups()
+            name = name if code_name.match(name) else "unnamed"
+            fields = f"kind={kind.lstrip(':').lower()} name={name}"
+            if origin is not None:
+                fields += f" from={origin if code_name.match(origin) else 'unnamed'}"
+            print(f"TERMINATING: {fields}", file=sys.stderr)
+        call = initial_call.match(line)
+        if call:
+            print(f"INITIAL-CALL: {call.group(1)}", file=sys.stderr)
+        reason = exit_reason.match(line)
+        if reason:
+            print(f"EXIT-REASON: kind={reason.group(1)} reason={reason.group(2) or 'other'}", file=sys.stderr)
         match = frame.match(line)
         if not match:
             continue
