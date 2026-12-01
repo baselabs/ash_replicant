@@ -65,6 +65,9 @@ defmodule AshReplicant.Sink do
   `handle_message/2` and the pipeline starts with `messages: true`. Every
   routed action must carry the closed AshOnetime message profile (validated at
   activation); an unknown prefix at delivery halts fail-closed.
+  Malformed `:recovery_horizon` values raise an `ArgumentError` naming the
+  option. Unsupported units and durations above the limit also explain the
+  violated bound without printing the supplied value.
 
   `handle_batch/1` is generated on EVERY sink (ADR-0016): batch semantics
   need nothing beyond the admitted generation, and the pipeline-level

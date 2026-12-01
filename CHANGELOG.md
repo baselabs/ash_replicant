@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Non-negotiable rules](usage-rules.md#non-negotiable-rules).
 - Refuse unknown, duplicate, and malformed configuration options with value-free diagnostics.
   Evaluate runtime sink configuration when the sink reads it and validate it against the same schema.
+- Report malformed `:recovery_horizon` shapes as a value-free `ArgumentError` naming
+  the option. Unsupported units and excessive durations retain their specific diagnostics.
 - Generate upgrade checkpoint snapshots with AshPostgres and accept omitted load defaults.
 - Reject plain Ecto Repo declarations during installation even if an AshPostgres Repo
   with the same module name is already loaded.

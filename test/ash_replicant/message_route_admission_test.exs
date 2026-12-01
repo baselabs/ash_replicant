@@ -295,8 +295,18 @@ defmodule AshReplicant.MessageRouteAdmissionTest do
       checkpoint_resource: AshReplicant.Test.Checkpoint,
       """
 
-      for bad <- [{0, :hour}, {-1, :hour}, {1, :decade}, {1.5, :hour}, "24h", 24] do
-        assert_raise ArgumentError, ~r/positive bounded \{count, unit\} duration/, fn ->
+      invalid_shape = "AshReplicant.Sink has invalid :recovery_horizon"
+
+      for {bad, message} <- [
+            {{0, :hour}, invalid_shape},
+            {{-1, :hour}, invalid_shape},
+            {{1.5, :hour}, invalid_shape},
+            {"fixture-invalid-horizon", invalid_shape},
+            {24, invalid_shape},
+            {{1, :decade}, ~r/unknown unit/},
+            {{2_147_483_648, :second}, ~r/exceeds the representable retention ceiling/}
+          ] do
+        assert_raise ArgumentError, message, fn ->
           Code.compile_string("""
           defmodule AshReplicant.Test.BadHorizonSink do
             use AshReplicant.Sink,
