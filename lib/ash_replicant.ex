@@ -77,9 +77,8 @@ defmodule AshReplicant do
       run settles, so census work never overlaps. A malformed value fails
       closed at start (`{:error, :census_options_invalid}`).
 
-  The `slot_name` is NOT a `start_link` option — it is baked into the sink via
-  `use AshReplicant.Sink, slot_name: ...` and is the single source of truth for
-  both the `:persistent_term` index key and the replication slot.
+  The sink's `slot_name` option supplies both the `:persistent_term` index key
+  and the replication slot. Declare it via `use AshReplicant.Sink, slot_name: ...`.
 
   Builds the `{schema,table}=>resource` index from the sink's domains, **fails
   closed** on a duplicate or missing source table, caches the index in

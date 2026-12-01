@@ -1,4 +1,5 @@
 defmodule AshReplicant.Sink do
+  @runtime_options [:repo, :domains, :checkpoint_resource, :slot_name]
   @module_type {:custom, AshReplicant.Options, :module_name, []}
   @options [
     repo: [type: @module_type, required: true, doc: "Destination AshPostgres Repo."],
@@ -49,9 +50,11 @@ defmodule AshReplicant.Sink do
           ignored_message_prefixes: ["telemetry_noise"]
       end
 
-  `Replicant.Sink` callbacks carry no pipeline context, so config is baked into
-  the generated module. The resolver index is built by `AshReplicant.start_link/1`
-  and read from `:persistent_term`.
+  The generated module owns the config. Expressions for `:repo`, `:domains`,
+  `:checkpoint_resource` and `:slot_name` can read runtime configuration.
+  Options that define the callback set and delivery contract are set at compile
+  time. `AshReplicant.start_link/1` builds the resolver index and stores it in
+  `:persistent_term`.
 
   `message_routes` maps `pg_logical_emit_message` prefixes to host create
   actions (ADR-0015); a sink declaring routes or ignores exposes
@@ -176,11 +179,9 @@ defmodule AshReplicant.Sink do
 
   @doc false
   defmacro __using__(opts) do
-    opts = Options.macro_options!(opts, @options, __CALLER__, __MODULE__)
-    repo = Keyword.fetch!(opts, :repo)
-    domains = Keyword.fetch!(opts, :domains)
-    checkpoint_resource = Keyword.fetch!(opts, :checkpoint_resource)
-    slot_name = Keyword.fetch!(opts, :slot_name)
+    {opts, runtime} =
+      Options.partition_macro_options!(opts, @options, __CALLER__, __MODULE__, @runtime_options)
+
     legacy_apply_ledger? = Keyword.has_key?(opts, :apply_ledger)
     sink_kind = Keyword.fetch!(opts, :sink_kind)
 
@@ -300,6 +301,23 @@ defmodule AshReplicant.Sink do
     # adapter passes `messages: true` (an unknown prefix halts, never drops).
     message_capable? = message_routes != [] or ignored_message_prefixes != []
 
+    config =
+      opts
+      |> Keyword.take(@runtime_options)
+      |> Map.new()
+      |> Map.merge(%{
+        ignored_sources: ignored_sources,
+        message_routes: message_routes,
+        ignored_message_prefixes: ignored_message_prefixes,
+        recovery_horizon: recovery_horizon,
+        sink_kind: sink_kind,
+        initial_state: initial_state,
+        legacy_apply_ledger?: legacy_apply_ledger?
+      })
+
+    config_ast = config_ast(config, runtime)
+    slot_name = Map.get(config, :slot_name, quote(do: __ash_replicant_config__().slot_name))
+
     quote do
       # A host def placed BEFORE `use` never fires @on_definition at all — scan
       # the module's already-registered definitions at use time (an
@@ -337,24 +355,11 @@ defmodule AshReplicant.Sink do
       Process.put({AshReplicant.Sink, :expanding}, true)
 
       @behaviour Replicant.Sink
+      @ash_replicant_compile_config unquote(Macro.escape(config))
       @after_compile {AshReplicant.Destination, :__after_compile__}
 
       @doc false
-      def __ash_replicant_config__ do
-        %{
-          repo: unquote(repo),
-          domains: unquote(domains),
-          checkpoint_resource: unquote(checkpoint_resource),
-          slot_name: unquote(slot_name),
-          ignored_sources: unquote(Macro.escape(ignored_sources)),
-          message_routes: unquote(Macro.escape(message_routes)),
-          ignored_message_prefixes: unquote(Macro.escape(ignored_message_prefixes)),
-          recovery_horizon: unquote(recovery_horizon),
-          sink_kind: unquote(sink_kind),
-          initial_state: unquote(initial_state),
-          legacy_apply_ledger?: unquote(legacy_apply_ledger?)
-        }
-      end
+      def __ash_replicant_config__, do: unquote(config_ast)
 
       @impl Replicant.Sink
       def handle_session_identity(identity, context) do
@@ -438,6 +443,23 @@ defmodule AshReplicant.Sink do
       end
 
       Process.put({AshReplicant.Sink, :expanding}, false)
+    end
+  end
+
+  defp config_ast(config, []), do: Macro.escape(config)
+
+  defp config_ast(config, runtime) do
+    schema = Keyword.take(@options, Keyword.keys(runtime))
+
+    quote do
+      runtime =
+        AshReplicant.Options.evaluate!(
+          fn -> unquote(runtime) end,
+          unquote(Macro.escape(schema)),
+          AshReplicant.Sink
+        )
+
+      Map.merge(unquote(Macro.escape(config)), Map.new(runtime))
     end
   end
 end

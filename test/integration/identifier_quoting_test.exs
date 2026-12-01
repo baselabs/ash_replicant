@@ -240,6 +240,35 @@ defmodule AshReplicant.IdentifierQuotingTest do
     end
   end
 
+  test "a sink uses the slot configured after its module compiled" do
+    key = :identifier_quoting_runtime_slot
+    Application.delete_env(:ash_replicant, key)
+    on_exit(fn ->
+      AshReplicant.stop_supervised(@slot)
+      Application.delete_env(:ash_replicant, key)
+    end)
+
+    [{sink, _bytecode}] =
+      Code.compile_string("""
+      defmodule AshReplicant.IdentifierQuotingTest.RuntimeSlotSink do
+        use AshReplicant.Sink,
+          repo: AshReplicant.TestRepo,
+          domains: [AshReplicant.IdentifierQuotingTest.QuoteMirrorDomain],
+          checkpoint_resource: AshReplicant.Test.Checkpoint,
+          slot_name: Application.fetch_env!(:ash_replicant, #{inspect(key)})
+      end
+      """)
+
+    Application.put_env(:ash_replicant, key, @slot)
+
+    ref = attach()
+    assert {:ok, _pid} = start(sink)
+    assert_receive {:telemetry, ^ref, [:replicant, :connection, :slot_active], %{}}, 15_000
+
+    assert %{rows: [[@slot]]} =
+             Marquee.q!("SELECT slot_name FROM pg_replication_slots WHERE slot_name = $1", [@slot])
+  end
+
   test "activation refuses a non-global context mirror truncate before creating a slot" do
     assert {:error, :config_invalid} = start(TenantMirrorSink)
 

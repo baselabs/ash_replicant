@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bulk-upsert eligible AshCloak snapshot rows with Ash encryption and preserve unchanged TOAST.
 - Suppress raw destination SQL logs and Ecto query events that carry query values.
 - Refuse unknown, duplicate, and malformed configuration options with value-free diagnostics.
+  Evaluate runtime sink configuration when the sink reads it and validate it against the same schema.
 - Generate upgrade checkpoint snapshots with AshPostgres and accept omitted load defaults.
 
 ## [2.1.0] - 2026-11-29

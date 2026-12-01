@@ -460,17 +460,23 @@ defmodule AshReplicant.Destination do
 
   @doc false
   def __after_compile__(env, _bytecode) do
-    config = env.module.__ash_replicant_config__()
+    # A literal graph can be checked without reading a runtime slot. A
+    # graph with runtime fields is checked by manifest/1 during activation.
+    case Module.get_attribute(env.module, :ash_replicant_compile_config) do
+      %{repo: _, domains: _, checkpoint_resource: _} = config ->
+        case manifest(config) do
+          {:ok, _manifest} ->
+            :ok
 
-    case manifest(config) do
-      {:ok, _manifest} ->
+          {:error, reason} ->
+            raise CompileError,
+              file: env.file,
+              line: env.line,
+              description: "unsafe AshReplicant destination: #{inspect(reason)}"
+        end
+
+      _runtime_graph ->
         :ok
-
-      {:error, reason} ->
-        raise CompileError,
-          file: env.file,
-          line: env.line,
-          description: "unsafe AshReplicant destination: #{inspect(reason)}"
     end
   end
 
