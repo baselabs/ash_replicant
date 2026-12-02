@@ -304,8 +304,8 @@ defmodule AshReplicant.CensusDriftTest do
     assert_receive {:first_bind_held, ^barrier, binder}, 15_000
 
     try do
-      trigger_census(owner)
-      assert_census_outcome(ref, {:not_ready, 0}, owner, :before_bind)
+      token = trigger_census(owner)
+      assert_not_ready(ref, owner, token)
     after
       send(binder, {:release_first_bind, barrier})
     end
@@ -317,8 +317,8 @@ defmodule AshReplicant.CensusDriftTest do
     assert %{num_rows: 1} =
              Marquee.q!("DELETE FROM ash_replicant_checkpoints WHERE slot_name = $1", [@slot])
 
-    trigger_census(owner)
-    assert_census_outcome(ref, {:faulted, :checkpoint, :checkpoint_unbound}, owner, :after_bind)
+    token = trigger_census(owner)
+    assert_census_outcome(ref, {:faulted, :checkpoint, :checkpoint_unbound}, owner, token)
 
     assert_receive {:census, ^ref, [:ash_replicant, :census, :halted],
                     %{reason: :census_unverifiable}},
@@ -356,129 +356,113 @@ defmodule AshReplicant.CensusDriftTest do
   defp trigger_census(owner) do
     %{census_timer: %{token: token, timer: timer}} = :sys.get_state(owner)
 
-    # The scheduling token authorizes the tick. The owner assigns a separate
-    # worker token, so observe the applied state and the owner's telemetry.
-    observer = fn
-      {:waiting, parent}, {:in, {:census_tick, ^token}}, _owner ->
-        send(parent, {:census_tick_applied, token})
-        {:running, parent}
-
-      {:running, parent}, {:noreply, %{last_census: :not_ready, census_run: nil} = state}, _ ->
-        send(parent, {:census_not_ready, state.consecutive_faults})
-        :done
-
-      state, _event, _owner ->
-        state
-    end
-
-    :ok = :sys.install(owner, {observer, {:waiting, self()}})
+    # The scheduling token authorizes the tick; the owner assigns the worker a
+    # separate token. Outcomes are read from the owner's state and telemetry.
     Process.cancel_timer(timer)
     send(owner, {:census_tick, token})
+    token
   end
 
-  defp assert_census_outcome(ref, expected, owner, stage) do
+  # The pre-bind outcome emits no telemetry, so poll the owner's applied state
+  # until the census run it started has reported.
+  defp assert_not_ready(ref, owner, token) do
+    deadline = System.monotonic_time(:millisecond) + 15_000
+
+    case await_census_report(owner, token, deadline) do
+      {:reported, %{last_census: :not_ready, consecutive_faults: 0}} ->
+        :ok
+
+      {:reported, %{last_census: :not_ready, consecutive_faults: faults}} ->
+        flunk_census_outcome({:not_ready, faults})
+
+      {:reported, _state} ->
+        ref |> census_telemetry(1_000) |> flunk_census_outcome()
+
+      {:stuck, cause} ->
+        flunk_missing_outcome(:before_bind, census_cause(ref, cause))
+    end
+  end
+
+  defp await_census_report(owner, token, deadline) do
+    case owner_state(owner) do
+      %{last_census: last, census_run: nil} = state when last != :none ->
+        {:reported, state}
+
+      state ->
+        if System.monotonic_time(:millisecond) >= deadline do
+          {:stuck, owner_cause(state, token)}
+        else
+          Process.sleep(50)
+          await_census_report(owner, token, deadline)
+        end
+    end
+  end
+
+  defp owner_state(owner) do
+    :sys.get_state(owner, 1_000)
+  catch
+    :exit, _reason -> if Process.alive?(owner), do: :unresponsive, else: :stopped
+  end
+
+  defp owner_cause(:unresponsive, _token), do: :owner_unresponsive
+  defp owner_cause(:stopped, _token), do: :owner_stopped
+  defp owner_cause(%{census_timer: %{token: token}}, token), do: :tick_not_taken
+  defp owner_cause(%{census_run: %{}}, _token), do: :worker_running
+  defp owner_cause(_state, _token), do: :no_report
+
+  defp census_cause(ref, :owner_stopped) do
+    receive do
+      {:census, ^ref, [:replicant, :pipeline, :halted], _} -> :owner_stopped_after_halt
+    after
+      0 -> :owner_stopped
+    end
+  end
+
+  defp census_cause(_ref, cause), do: cause
+
+  defp census_telemetry(ref, timeout) do
     passed = [:ash_replicant, :census, :passed]
     faulted = [:ash_replicant, :census, :faulted]
     halted = [:ash_replicant, :census, :halted]
 
-    outcome =
-      receive do
-        {:census_not_ready, faults} ->
-          {:not_ready, faults}
+    receive do
+      {:census, ^ref, ^passed, %{slot_name: @slot}} ->
+        :healthy
 
-        {:census, ^ref, ^passed, %{slot_name: @slot}} ->
-          :healthy
+      {:census, ^ref, ^faulted, %{slot_name: @slot, kind: kind, reason: reason}} ->
+        {:faulted, kind, reason}
 
-        {:census, ^ref, ^faulted, %{slot_name: @slot, kind: kind, reason: reason}} ->
-          {:faulted, kind, reason}
-
-        {:census, ^ref, ^halted, %{slot_name: @slot, kind: kind, reason: reason}} ->
-          {:halted, kind, reason}
-      after
-        15_000 -> :no_outcome
-      end
-
-    case outcome do
-      ^expected -> :ok
-      :no_outcome -> flunk_missing_outcome(stage, missing_outcome_cause(ref, owner))
-      other -> flunk_census_outcome(other)
+      {:census, ^ref, ^halted, %{slot_name: @slot, kind: kind, reason: reason}} ->
+        {:halted, kind, reason}
+    after
+      timeout -> :no_outcome
     end
   end
 
-  # Separates a stopped owner, a tick the owner never applied, and an applied
-  # tick with no report, per stage, by raise site alone.
-  defp missing_outcome_cause(ref, owner) do
-    tick_applied? =
-      receive do
-        {:census_tick_applied, _token} -> true
-      after
-        0 -> false
-      end
+  defp assert_census_outcome(ref, expected, owner, token) do
+    case census_telemetry(ref, 15_000) do
+      ^expected ->
+        :ok
 
-    pipeline_halted? =
-      receive do
-        {:census, ^ref, [:replicant, :pipeline, :halted], _} -> true
-      after
-        0 -> false
-      end
+      :no_outcome ->
+        cause = owner |> owner_state() |> owner_cause(token)
+        flunk_missing_outcome(:after_bind, census_cause(ref, cause))
 
-    cond do
-      Process.alive?(owner) and tick_applied? -> :no_report
-      Process.alive?(owner) -> {:tick_not_applied, owner_blocked_in(owner)}
-      pipeline_halted? -> :owner_stopped_after_halt
-      true -> :owner_stopped
+      other ->
+        flunk_census_outcome(other)
     end
   end
 
-  defp flunk_missing_outcome(:before_bind, :no_report),
-    do: raise(ExUnit.AssertionError, "pre-bind census tick applied without a report")
+  # CI keeps the raise site and discards exception text, so each stage and
+  # cause of a missing outcome raises at its own line.
+  defp flunk_missing_outcome(:before_bind, :tick_not_taken),
+    do: raise(ExUnit.AssertionError, "owner did not take the pre-bind census tick")
 
-  # Where the owner sits when it has not taken the tick: the first owner frame
-  # on its current stack, and whether the stack waits on the lease.
-  defp owner_blocked_in(owner) do
-    frames =
-      case Process.info(owner, :current_stacktrace) do
-        {:current_stacktrace, frames} -> frames
-        nil -> []
-      end
+  defp flunk_missing_outcome(:before_bind, :worker_running),
+    do: raise(ExUnit.AssertionError, "pre-bind census worker did not report")
 
-    in_lease? = Enum.any?(frames, &match?({AshReplicant.Lease, _, _, _}, &1))
-
-    function =
-      Enum.find_value(frames, fn
-        {AshReplicant.PipelineOwner, function, _arity, _location} -> function
-        _frame -> nil
-      end)
-
-    {function, in_lease?}
-  end
-
-  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:shutdown, true}}),
-    do: raise(ExUnit.AssertionError, "pre-bind owner waits for the lease in shutdown")
-
-  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:halt_for_census, true}}),
-    do: raise(ExUnit.AssertionError, "pre-bind owner waits for the lease in a census halt")
-
-  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:terminate, true}}),
-    do: raise(ExUnit.AssertionError, "pre-bind owner waits for the lease in terminate")
-
-  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:handle_info, true}}),
-    do: raise(ExUnit.AssertionError, "pre-bind owner waits for the lease after pipeline exit")
-
-  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {_function, true}}),
-    do: raise(ExUnit.AssertionError, "pre-bind owner waits for the lease elsewhere")
-
-  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:start_census, false}}),
-    do: raise(ExUnit.AssertionError, "pre-bind owner waits on the guard to start a census")
-
-  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:cancel_census_run, false}}),
-    do: raise(ExUnit.AssertionError, "pre-bind owner waits for a cancelled census worker")
-
-  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {nil, false}}),
-    do: raise(ExUnit.AssertionError, "pre-bind owner idle without taking the tick")
-
-  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, _blocked}),
-    do: raise(ExUnit.AssertionError, "pre-bind owner blocked outside the lease")
+  defp flunk_missing_outcome(:before_bind, :owner_unresponsive),
+    do: raise(ExUnit.AssertionError, "owner stopped answering before bind")
 
   defp flunk_missing_outcome(:before_bind, :owner_stopped_after_halt),
     do: raise(ExUnit.AssertionError, "pipeline halted and the owner stopped before bind")
@@ -486,11 +470,17 @@ defmodule AshReplicant.CensusDriftTest do
   defp flunk_missing_outcome(:before_bind, :owner_stopped),
     do: raise(ExUnit.AssertionError, "owner stopped before bind without a pipeline halt")
 
-  defp flunk_missing_outcome(:after_bind, :no_report),
-    do: raise(ExUnit.AssertionError, "post-bind census tick applied without a report")
+  defp flunk_missing_outcome(:before_bind, :no_report),
+    do: raise(ExUnit.AssertionError, "pre-bind census left no report")
 
-  defp flunk_missing_outcome(:after_bind, {:tick_not_applied, _blocked}),
-    do: raise(ExUnit.AssertionError, "owner did not apply the post-bind census tick")
+  defp flunk_missing_outcome(:after_bind, :tick_not_taken),
+    do: raise(ExUnit.AssertionError, "owner did not take the post-bind census tick")
+
+  defp flunk_missing_outcome(:after_bind, :worker_running),
+    do: raise(ExUnit.AssertionError, "post-bind census worker did not report")
+
+  defp flunk_missing_outcome(:after_bind, :owner_unresponsive),
+    do: raise(ExUnit.AssertionError, "owner stopped answering after bind")
 
   defp flunk_missing_outcome(:after_bind, :owner_stopped_after_halt),
     do: raise(ExUnit.AssertionError, "pipeline halted and the owner stopped after bind")
@@ -498,10 +488,10 @@ defmodule AshReplicant.CensusDriftTest do
   defp flunk_missing_outcome(:after_bind, :owner_stopped),
     do: raise(ExUnit.AssertionError, "owner stopped after bind without a pipeline halt")
 
-  # CI keeps the raise site and discards exception text and telemetry metadata.
-  defp flunk_census_outcome({:not_ready, 0}),
-    do: raise(ExUnit.AssertionError, "census still reported not ready after the first bind")
+  defp flunk_missing_outcome(:after_bind, :no_report),
+    do: raise(ExUnit.AssertionError, "post-bind census left no report")
 
+  # CI keeps the raise site and discards exception text and telemetry metadata.
   defp flunk_census_outcome({:not_ready, _faults}),
     do: raise(ExUnit.AssertionError, "census reported not ready with a nonzero fault count")
 
@@ -537,6 +527,9 @@ defmodule AshReplicant.CensusDriftTest do
 
   defp flunk_census_outcome({:halted, _, _}),
     do: raise(ExUnit.AssertionError, "census emitted an unexpected halt")
+
+  defp flunk_census_outcome(:no_outcome),
+    do: raise(ExUnit.AssertionError, "census changed owner state without telemetry")
 
   for iteration <- 1..50 do
     @tag timeout: 120_000
