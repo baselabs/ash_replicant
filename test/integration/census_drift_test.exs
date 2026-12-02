@@ -304,11 +304,8 @@ defmodule AshReplicant.CensusDriftTest do
     assert_receive {:first_bind_held, ^barrier, binder}, 15_000
 
     try do
-      :ok = observe_census_results(owner)
-      token = trigger_census(owner)
-      assert_receive {:observed_census, ^token, state}, 15_000
-      assert state == :not_ready
-      assert %{last_census: :not_ready, consecutive_faults: 0} = :sys.get_state(owner)
+      trigger_census(owner)
+      assert_census_outcome(ref, {:not_ready, 0})
     after
       send(binder, {:release_first_bind, barrier})
     end
@@ -320,9 +317,8 @@ defmodule AshReplicant.CensusDriftTest do
     assert %{num_rows: 1} =
              Marquee.q!("DELETE FROM ash_replicant_checkpoints WHERE slot_name = $1", [@slot])
 
-    token = trigger_census(owner)
-    assert_receive {:observed_census, ^token, state}, 15_000
-    assert state == {:faulted, :checkpoint, :checkpoint_unbound}
+    trigger_census(owner)
+    assert_census_outcome(ref, {:faulted, :checkpoint, :checkpoint_unbound})
 
     assert_receive {:census, ^ref, [:ash_replicant, :census, :halted],
                     %{reason: :census_unverifiable}},
@@ -357,25 +353,98 @@ defmodule AshReplicant.CensusDriftTest do
     barrier
   end
 
-  defp observe_census_results(owner) do
-    observer = fn
-      parent, {:in, {:census_result, token, %{state: state}}}, _owner ->
-        send(parent, {:observed_census, token, state})
-        parent
-
-      parent, _event, _owner ->
-        parent
-    end
-
-    :sys.install(owner, {observer, self()})
-  end
-
   defp trigger_census(owner) do
     %{census_timer: %{token: token, timer: timer}} = :sys.get_state(owner)
+
+    # The scheduling token authorizes the tick. The owner assigns a separate
+    # worker token, so observe the applied state and the owner's telemetry.
+    observer = fn
+      {:waiting, parent}, {:in, {:census_tick, ^token}}, _owner ->
+        {:running, parent}
+
+      {:running, parent}, {:noreply, %{last_census: :not_ready, census_run: nil} = state}, _ ->
+        send(parent, {:census_not_ready, state.consecutive_faults})
+        :done
+
+      state, _event, _owner ->
+        state
+    end
+
+    :ok = :sys.install(owner, {observer, {:waiting, self()}})
     Process.cancel_timer(timer)
     send(owner, {:census_tick, token})
-    token
   end
+
+  defp assert_census_outcome(ref, expected) do
+    passed = [:ash_replicant, :census, :passed]
+    faulted = [:ash_replicant, :census, :faulted]
+    halted = [:ash_replicant, :census, :halted]
+
+    outcome =
+      receive do
+        {:census_not_ready, faults} ->
+          {:not_ready, faults}
+
+        {:census, ^ref, ^passed, %{slot_name: @slot}} ->
+          :healthy
+
+        {:census, ^ref, ^faulted, %{slot_name: @slot, kind: kind, reason: reason}} ->
+          {:faulted, kind, reason}
+
+        {:census, ^ref, ^halted, %{slot_name: @slot, kind: kind, reason: reason}} ->
+          {:halted, kind, reason}
+      after
+        15_000 -> :no_outcome
+      end
+
+    case outcome do
+      ^expected -> :ok
+      other -> flunk_census_outcome(other)
+    end
+  end
+
+  # CI keeps the raise site and discards exception text and telemetry metadata.
+  defp flunk_census_outcome({:not_ready, 0}),
+    do: raise(ExUnit.AssertionError, "census still reported not ready after the first bind")
+
+  defp flunk_census_outcome({:not_ready, _faults}),
+    do: raise(ExUnit.AssertionError, "census reported not ready with a nonzero fault count")
+
+  defp flunk_census_outcome(:healthy),
+    do: raise(ExUnit.AssertionError, "census reported healthy with an unbound checkpoint")
+
+  defp flunk_census_outcome({:faulted, _, :checkpoint_unbound}),
+    do: raise(ExUnit.AssertionError, "census counted an unbound checkpoint before the first bind")
+
+  defp flunk_census_outcome({:faulted, _, :census_timeout}),
+    do: raise(ExUnit.AssertionError, "census exceeded its worker deadline")
+
+  defp flunk_census_outcome({:faulted, _, :census_source_unreachable}),
+    do: raise(ExUnit.AssertionError, "census could not read the source")
+
+  defp flunk_census_outcome({:faulted, _, :census_checker_fault}),
+    do: raise(ExUnit.AssertionError, "census reported a checker fault")
+
+  defp flunk_census_outcome({:faulted, _, _}),
+    do: raise(ExUnit.AssertionError, "census reported an unexpected fault class")
+
+  defp flunk_census_outcome({:halted, :destination, :config_invalid}),
+    do: raise(ExUnit.AssertionError, "census rejected the admitted destination")
+
+  defp flunk_census_outcome({:halted, :coverage, :source_wal_lost}),
+    do: raise(ExUnit.AssertionError, "census reported lost source WAL")
+
+  defp flunk_census_outcome({:halted, :coverage, _}),
+    do: raise(ExUnit.AssertionError, "census reported source coverage drift")
+
+  defp flunk_census_outcome({:halted, :contract, _}),
+    do: raise(ExUnit.AssertionError, "census reported source contract drift")
+
+  defp flunk_census_outcome({:halted, _, _}),
+    do: raise(ExUnit.AssertionError, "census emitted an unexpected halt")
+
+  defp flunk_census_outcome(:no_outcome),
+    do: raise(ExUnit.AssertionError, "the owner did not report a census outcome")
 
   for iteration <- 1..50 do
     @tag timeout: 120_000
