@@ -27,6 +27,11 @@ supervisor. Use one of the two decoder/table-set pairs.
 Size `max_inflight_lag` for queued and retained replication payload. Monitor retained
 WAL separately. Set `receive_timeout` to enable recovery from receive silence.
 
+Set `origin: :none` for local-only WAL delivery or `origin: :any` for all origins.
+Check [decoder defaults and source support](documentation/topics/operations/pipeline-admission.md#replication-origin-filtering).
+Follow the [origin mode cutover](documentation/how-to/upgrade.md#change-the-replication-origin-mode)
+before changing the effective policy of a bound pipeline.
+
 Run preflight before activation. Read doctor output in the running application
 when you need node-local readiness. See [installation](documentation/how-to/install.md),
 [pipeline admission](documentation/topics/operations/pipeline-admission.md), and

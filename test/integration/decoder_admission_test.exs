@@ -17,7 +17,9 @@ defmodule AshReplicant.DecoderAdmissionTest do
   # the source exclusion if these cases also carried :integration.
   @moduletag :decoder_source
 
+  alias AshReplicant.Error
   alias AshReplicant.Test.{DecoderSource, PG}
+  alias AshReplicant.TestRepo
 
   # One resource, one source table: the plugin table set carries exactly this
   # table, and the adapter's strict-coverage rules require the sink's mapped
@@ -97,13 +99,13 @@ defmodule AshReplicant.DecoderAdmissionTest do
   defp lane_setup(decoder) do
     DecoderSource.setup_source!(@source_table, decoder)
 
-    AshReplicant.TestRepo.query!("DROP TABLE IF EXISTS #{@mirror_table}")
+    TestRepo.query!("DROP TABLE IF EXISTS #{@mirror_table}")
 
-    AshReplicant.TestRepo.query!(
+    TestRepo.query!(
       "CREATE TABLE #{@mirror_table} (id text primary key, note text, body text)"
     )
 
-    AshReplicant.TestRepo.query!(
+    TestRepo.query!(
       "DELETE FROM ash_replicant_checkpoints WHERE slot_name = $1",
       ["decoder_lane"]
     )
@@ -113,9 +115,9 @@ defmodule AshReplicant.DecoderAdmissionTest do
     on_exit(fn ->
       AshReplicant.stop_supervised("decoder_lane")
       DecoderSource.teardown_source!(@source_table, "decoder_lane", decoder)
-      AshReplicant.TestRepo.query!("DROP TABLE IF EXISTS #{@mirror_table}")
+      TestRepo.query!("DROP TABLE IF EXISTS #{@mirror_table}")
 
-      AshReplicant.TestRepo.query!(
+      TestRepo.query!(
         "DELETE FROM ash_replicant_checkpoints WHERE slot_name = $1",
         ["decoder_lane"]
       )
@@ -151,7 +153,7 @@ defmodule AshReplicant.DecoderAdmissionTest do
     end
   end
 
-  defp start_pipeline!(decoder) do
+  defp start_pipeline!(opts) do
     ref = make_ref()
     test_pid = self()
 
@@ -166,14 +168,14 @@ defmodule AshReplicant.DecoderAdmissionTest do
 
     on_exit(fn -> :telemetry.detach({__MODULE__, ref}) end)
 
-    assert {:ok, _owner} = AshReplicant.start_link(lane_opts(decoder))
+    assert {:ok, _owner} = AshReplicant.start_link(opts)
 
     assert_receive {^ref, :slot_active}, 60_000
   end
 
   defp checkpoint_lsn do
     [[lsn]] =
-      AshReplicant.TestRepo.query!(
+      TestRepo.query!(
         "SELECT commit_lsn FROM ash_replicant_checkpoints WHERE slot_name = $1",
         ["decoder_lane"]
       ).rows
@@ -219,6 +221,93 @@ defmodule AshReplicant.DecoderAdmissionTest do
     assert_decoder_lane(decoder)
   end
 
+  @tag decoder: :pgoutput
+  test "pgoutput admits local-only origin filtering from PostgreSQL 16 onward" do
+    opts = lane_opts(:pgoutput) ++ [origin: :none]
+
+    if DecoderSource.release!() < 160_000 do
+      assert_origin_refused!(opts)
+    else
+      assert_local_origin_mirrored!(opts)
+    end
+  end
+
+  defp assert_origin_refused!(opts) do
+    report = AshReplicant.preflight(opts)
+    assert report.status == :fail
+
+    assert %{status: :fail, reason: :origin_unsupported, detail: nil} =
+             Enum.find(report.checks, &(&1.name == :source_release))
+
+    assert %{status: :skipped, reason: :origin_unsupported} =
+             Enum.find(report.checks, &(&1.name == :source_coverage))
+
+    result = AshReplicant.start_link(opts)
+    assert {:error, %Error{reason: :origin_unsupported, shape: nil}} = result
+
+    assert %{rows: []} =
+             TestRepo.query!(
+               "SELECT 1 FROM ash_replicant_checkpoints WHERE slot_name = $1",
+               ["decoder_lane"]
+             )
+
+    assert %{rows: []} =
+             DecoderSource.query!("SELECT 1 FROM pg_replication_slots WHERE slot_name = $1", [
+               "decoder_lane"
+             ])
+  end
+
+  defp assert_local_origin_mirrored!(opts) do
+    start_pipeline!(opts)
+    insert_origin_tagged_row!()
+    DecoderSource.insert_row!(@source_table, "local", "locally committed")
+
+    # The later commit reached Ash. Any admitted earlier commit would already
+    # be visible, so the filtered assertion needs no timing window.
+    assert_mirrored!("local", "locally committed")
+    assert mirror_row!("remote") == []
+  end
+
+  defp insert_origin_tagged_row! do
+    origin = "ash_replicant_decoder_lane"
+
+    on_exit(fn ->
+      DecoderSource.query!(
+        "SELECT pg_replication_origin_drop(roname) FROM pg_replication_origin WHERE roname = $1",
+        [origin]
+      )
+    end)
+
+    DecoderSource.query!("SELECT pg_replication_origin_create($1)", [origin])
+    {:ok, writer} = Postgrex.start_link(Keyword.put(DecoderSource.connection(), :pool_size, 1))
+
+    try do
+      DBConnection.run(writer, fn conn ->
+        Postgrex.query!(conn, "SELECT pg_replication_origin_session_setup($1)", [origin])
+
+        try do
+          assert {:ok, _result} =
+                   Postgrex.transaction(conn, fn tx ->
+                     Postgrex.query!(
+                       tx,
+                       "SELECT pg_replication_origin_xact_setup($1::text::pg_lsn, now())",
+                       ["0/1"]
+                     )
+
+                     Postgrex.query!(tx, "INSERT INTO #{@source_table} VALUES ($1, $2, NULL)", [
+                       "remote",
+                       "origin tagged"
+                     ])
+                   end)
+        after
+          Postgrex.query!(conn, "SELECT pg_replication_origin_session_reset()", [])
+        end
+      end)
+    after
+      GenServer.stop(writer)
+    end
+  end
+
   defp assert_decoder_lane(decoder) do
     # 1. The doctor's plugin-source diagnosis: the decoder-scoped census runs
     #    against the source (coverage, privileges, RIF, release floor,
@@ -242,7 +331,7 @@ defmodule AshReplicant.DecoderAdmissionTest do
     end
 
     # 2. Live mirroring through the host's own actions.
-    start_pipeline!(decoder)
+    start_pipeline!(lane_opts(decoder))
 
     DecoderSource.insert_row!(@source_table, "lane-1", "inserted")
     assert_mirrored!("lane-1", "inserted")
@@ -269,7 +358,7 @@ defmodule AshReplicant.DecoderAdmissionTest do
 
     assert length(mirror_row!("lane-2")) == 1
 
-    start_pipeline!(decoder)
+    start_pipeline!(lane_opts(decoder))
     assert_mirrored!("lane-2", "after-empty")
     assert length(mirror_row!("lane-2")) == 1
     assert checkpoint_lsn() >= before_lsn

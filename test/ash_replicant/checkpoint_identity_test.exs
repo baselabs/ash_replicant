@@ -56,6 +56,7 @@ defmodule AshReplicant.CheckpointIdentityTest do
   use ExUnit.Case, async: true
 
   alias AshReplicant.Checkpoint.Identity
+  alias AshReplicant.SourceSet
   alias AshReplicant.Test.{Account, Domain, Order, Secret}
 
   @publication ["orders_pub"]
@@ -320,6 +321,69 @@ defmodule AshReplicant.CheckpointIdentityTest do
       assert contract.decoder == :pglogical
       assert contract.replication_sets == ["alpha_set", "beta_set"]
       assert contract.publication == []
+    end
+
+    test "legacy bytes and an explicit decoder default identify the same origin policy" do
+      pglogical = %SourceSet{decoder: :pglogical, replication_sets: ["default"]}
+
+      for {source_set, default} <- [{pgoutput_set(), :any}, {pglogical, :none}] do
+        assert {:ok, omitted} = Identity.build_contract(sink_config(), source_set)
+        explicit_set = %{source_set | origin: default}
+        assert {:ok, explicit} = Identity.build_contract(sink_config(), explicit_set)
+        legacy = Map.delete(omitted.manifest, :origin)
+        encoded = Identity.encode(legacy)
+
+        assert explicit == omitted
+        assert omitted.encoded == encoded
+
+        assert :equal =
+                 Identity.classify_stored_contract(
+                   encoded,
+                   omitted.fingerprint,
+                   explicit.manifest
+                 )
+
+        explicitly_stored = Identity.encode(Map.put(legacy, :origin, default))
+
+        assert :equal =
+                 Identity.classify_stored_contract(
+                   explicitly_stored,
+                   Identity.fingerprint(explicitly_stored),
+                   explicit.manifest
+                 )
+      end
+    end
+
+    test "a changed effective origin policy is incompatible for either decoder" do
+      pglogical = %SourceSet{decoder: :pglogical, replication_sets: ["default"]}
+
+      for {source_set, changed} <- [{pgoutput_set(), :none}, {pglogical, :any}] do
+        assert {:ok, original} = Identity.build_contract(sink_config(), source_set)
+        changed_set = %{source_set | origin: changed}
+        assert {:ok, override} = Identity.build_contract(sink_config(), changed_set)
+
+        assert override.manifest.origin == changed
+        assert override.fingerprint != original.fingerprint
+
+        for {stored, current} <- [{original, override}, {override, original}] do
+          assert {:incompatible, :origin} =
+                   Identity.classify_stored_contract(
+                     stored.encoded,
+                     stored.fingerprint,
+                     current.manifest
+                   )
+        end
+      end
+    end
+
+    test "a stored unknown origin policy fails closed" do
+      assert {:ok, current} = Identity.canonical_contract(sink_config(), pgoutput_set())
+      encoded = Identity.encode(Map.put(current, :origin, :unknown))
+
+      assert :error = Identity.decode(encoded)
+
+      assert {:incompatible, :stored_contract_invalid} =
+               Identity.classify_stored_contract(encoded, Identity.fingerprint(encoded), current)
     end
 
     test "a decoder switch is incompatible with its own reason" do

@@ -105,11 +105,22 @@ defmodule AshReplicant.InstallPipelineTest do
     end
 
     test "passes optional start options through untouched" do
-      configure(@complete ++ [go_forward_only: true, census: [interval_ms: 60_000]])
+      configure(
+        @complete ++ [go_forward_only: true, census: [interval_ms: 60_000], origin: :none]
+      )
 
       assert {:ok, options} = Pipeline.start_options()
       assert Keyword.fetch!(options, :go_forward_only) == true
       assert Keyword.fetch!(options, :census) == [interval_ms: 60_000]
+      assert Keyword.fetch!(options, :origin) == :none
+    end
+
+    test "rejects an invalid origin through the shared schema" do
+      configure(@complete ++ [origin: "invalid-origin-value"])
+
+      error = assert_raise ArgumentError, fn -> Pipeline.start_options() end
+      assert Exception.message(error) =~ "invalid :origin"
+      refute Exception.message(error) =~ "invalid-origin-value"
     end
 
     test "supervises exactly one temporary owner child" do

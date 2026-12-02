@@ -16,9 +16,9 @@ defmodule AshReplicant.DoctorTest do
   alias AshReplicant.Checkpoint.Identity
   alias AshReplicant.Doctor
   alias AshReplicant.Doctor.{Check, Report}
-  alias AshReplicant.Error
+  alias AshReplicant.{Error, SourceSet}
 
-  @compatible_versions %{replicant: "3.0.0", ash: "3.38.1", db_connection: "2.10.3"}
+  @compatible_versions %{replicant: "3.1.0", ash: "3.38.1", db_connection: "2.10.3"}
 
   defp pass(name), do: %Check{name: name, domain: :source, status: :pass, reason: :ok}
   defp warn(name), do: %Check{name: name, domain: :source, status: :warn, reason: :something}
@@ -494,7 +494,7 @@ defmodule AshReplicant.DoctorTest do
 
   describe "dependency and source version checks" do
     test "a Replicant release below the supported floor fails" do
-      check = Doctor.check_dependency_requirements(%{@compatible_versions | replicant: "2.1.0"})
+      check = Doctor.check_dependency_requirements(%{@compatible_versions | replicant: "3.0.0"})
 
       assert check.status == :fail
       assert check.reason == :dependency_version_mismatch
@@ -549,6 +549,23 @@ defmodule AshReplicant.DoctorTest do
       for decoder <- [:pgoutput, :pglogical], version <- versions do
         assert Doctor.check_source_release(version, decoder).status == :pass
       end
+    end
+
+    test "the source release finding names an unsupported origin filter" do
+      check = Doctor.check_source_release("150000", %SourceSet{origin: :none})
+
+      assert %Check{
+               name: :source_release,
+               domain: :source,
+               status: :fail,
+               reason: :origin_unsupported,
+               detail: nil
+             } = check
+
+      assert Doctor.check_source_release(160_000, %SourceSet{origin: :none}).status == :pass
+
+      pglogical = %SourceSet{decoder: :pglogical, origin: :none}
+      assert Doctor.check_source_release(150_000, pglogical).status == :pass
     end
 
     test "the two version axes never share a reason" do

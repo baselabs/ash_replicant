@@ -21,6 +21,24 @@ admits tenantless access. Use `publication:` for pgoutput or `replication_sets:`
 Check the [compatibility matrix](../topics/about/compatibility.md)
 before upgrading the source or destination server.
 
+## Change the replication origin mode
+
+Changing the effective mode changes the checkpoint contract. A resume with a
+different mode halts before streaming. Check
+[the decoder defaults](../topics/operations/pipeline-admission.md#replication-origin-filtering)
+to determine whether your settings change the policy.
+
+1. Stop the pipeline on all nodes. Record the durable checkpoint and the slot's
+   confirmed flush LSN.
+2. Reconcile the destination against the new policy at a verified cutover or
+   reseed a state mirror from a fresh snapshot. Widening from `:none` to `:any`
+   cannot recover changes the source filtered and the slot acknowledged.
+   Recover missing append-log history from retained records.
+3. After establishing the cutover, use `AshReplicant.reset_checkpoint/2` to
+   clear the old binding before activating the new policy. A reset permits a
+   fresh bind and can permit re-delivery. For a reseed, use a fresh source slot
+   and a full snapshot. Pair any reset of an SCD2 mirror with a full snapshot.
+
 ## Upgrading from the slot-only checkpoint
 
 AshReplicant 0.4.0 checkpoints contain only the slot name as identity.

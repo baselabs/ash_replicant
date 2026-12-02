@@ -166,6 +166,11 @@ defmodule AshReplicant.StartLinkTest do
              )
   end
 
+  test "an invalid origin is refused before source identity validation" do
+    assert {:error, :config_invalid} = AshReplicant.start_link(sink: ValidSink, origin: "none")
+    assert :persistent_term.get({AshReplicant, "valid_slot"}, :none) == :none
+  end
+
   test "a rejected Replicant configuration leaves no resolver generation cached" do
     result =
       AshReplicant.start_link(

@@ -137,7 +137,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
        "| `ash` | `#{@requirements.ash}` | 3.38.1 | 3.38.1 | Storage-cast input safety. The upper bound excludes Ash 4 prereleases. [EEF-CVE-2026-120299](https://osv.dev/vulnerability/EEF-CVE-2026-120299) |",
        "| `ash_postgres` | `#{@requirements.ash_postgres}` | 2.13.0 declared | 2.15.2 | Destination data layer. The reviewed lock uses AshSql 0.8.8. |",
        "| `spark` | `#{@requirements.spark}` | 2.7.6 effective | 2.7.9 | Ash raises the lower bound for the Spark resource DSL. |",
-       "| `replicant` | `#{@requirements.replicant}` | 3.0.0 | 3.0.0 | Source decoder and transport capabilities. |",
+       "| `replicant` | `#{@requirements.replicant}` | 3.1.0 | 3.1.0 | Source decoders, replication origin filtering, and transport. |",
        "| `postgrex` | `#{@requirements.postgrex}` | 0.23.0 | 0.23.0 | Source connections match the Replicant dependency. |",
        "| `db_connection` | `#{@requirements.db_connection}` | 2.10.3 | 2.10.3 | Doctor classifies connection errors. [EEF-CVE-2026-133555](https://osv.dev/vulnerability/EEF-CVE-2026-133555) |",
        "| `ash_onetime` | `#{@requirements.ash_onetime}` | 1.3.2 | 1.5.0 | Local action idempotency and message replay. The upper bound preserves the 1.x action contract. |",
@@ -343,14 +343,14 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     replace_once!(
       "mix.lock",
-      ~s("replicant": {:hex, :replicant, "3.0.0"),
-      ~s("replicant": {:hex, :replicant, "2.1.0")
+      ~s("replicant": {:hex, :replicant, "3.1.0"),
+      ~s("replicant": {:hex, :replicant, "3.0.0")
     )
 
     with_env("ASH_REPLICANT_REPLICANT_VERSION", floor, &assert_invalid!/0)
 
     prepare_fixture()
-    with_env("ASH_REPLICANT_REPLICANT_VERSION", "2.1.0", &assert_invalid!/0)
+    with_env("ASH_REPLICANT_REPLICANT_VERSION", "3.0.0", &assert_invalid!/0)
 
     prepare_fixture()
     with_env("ASH_REPLICANT_REPLICANT_VERSION", "latest", &assert_valid!/0)
@@ -1448,7 +1448,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     for {dependency, mutation} <- [
           {"db_connection", fn _spec -> nil end},
           {"igniter", &Map.put(&1, "optional", false)},
-          {"replicant", &Map.put(&1, "requirement", "== 3.0.0")},
+          {"replicant", &Map.put(&1, "requirement", "== 3.1.0")},
           {"ash", &Map.put(&1, "repository", "baselabs")}
         ] do
       prepare_fixture()
@@ -1912,7 +1912,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     replace_once!(
       "mix.lock",
-      ~s("replicant": {:hex, :replicant, "3.0.0"),
+      ~s("replicant": {:hex, :replicant, "3.1.0"),
       ~s("replicant": {:hex, :replicant, "0.3.1")
     )
 
@@ -1922,7 +1922,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     replace_once!(
       "mix.lock",
-      ~s("replicant": {:hex, :replicant, "3.0.0"),
+      ~s("replicant": {:hex, :replicant, "3.1.0"),
       ~s("replicant": {:hex, :replicant, "1.1.0")
     )
 
@@ -2133,7 +2133,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     File.write!(
       fixture_path("documentation/topics/about/compatibility.md"),
       File.read!(fixture_path("documentation/topics/about/compatibility.md")) <>
-        "\nThis project does not support Replicant 3.0.0.\n"
+        "\nThis project does not support Replicant 3.1.0.\n"
     )
 
     assert_invalid!()

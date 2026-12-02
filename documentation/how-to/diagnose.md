@@ -55,8 +55,9 @@ Text and JSON render the same result. The reason identifies the failure class.
 | Unknown checkpoint state | `checkpoint_state_unknown`, `checkpoint_state_key_unknown` |
 | Replica identity | `source_replica_identity`, judged independently of the rest of coverage |
 | Retention horizon | `retention_extended` → `retention_at_risk` → `retention_lost` |
-| Contract drift | `contract_drift` reports the classifier's own reason (`publication`, `relation_removed`, `stored_contract_invalid`, …) |
+| Contract drift | `contract_drift` reports the classifier's own reason (`publication`, `origin`, `relation_removed`, `stored_contract_invalid`, …) |
 | Version mismatch | `dependency_version_mismatch`, `dependency_missing`, `source_release_unsupported` |
+| Origin filter unsupported | `source_release` fails with `origin_unsupported` for pgoutput local-only filtering on PostgreSQL 15. The remaining source catalog checks are skipped. |
 
 Reports use closed reason codes and exclude connection options, publication
 names, source identities, slot names, watermarks, and row values. A check

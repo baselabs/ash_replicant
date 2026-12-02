@@ -42,6 +42,9 @@ that runs for each admitted pipeline.
   `streaming:`, and `failover:` on pglogical are refused with
   `{:error, :decoder_capability_unsupported}`. The adapter uses each
   decoder's table set for coverage, checkpoint contracts, and doctor.
+- `:origin`. Stream all origins with `:any`, or only locally originated changes
+  with `:none`. Omit the option to use the decoder's historical default.
+  See [replication origin filtering](#replication-origin-filtering).
 - `:census`. Continuous invariant checks owned by the `PipelineOwner`. Closed
   keys: `enabled?` (default `true`), `interval_ms` (default `60_000`),
   `jitter_ratio` (default `0.1`), `timeout_ms` (default `10_000`), and
@@ -49,6 +52,25 @@ that runs for each admitted pipeline.
   bounds reject activation with `:census_options_invalid`. Exact bounds are
   `interval_ms: 50..86_400_000`, `jitter_ratio: 0.0..0.5`,
   `timeout_ms: 1..60_000`, and `max_consecutive_faults: 1..1_000`.
+
+## Replication origin filtering
+
+Set `origin:` in `AshReplicant.start_link/1` or in the generated pipeline's
+application configuration. The source output plugin filters the WAL stream
+and, for pgoutput, logical-decoding messages.
+
+| Decoder | Default when omitted | Source requirement for `:none` |
+|---|---|---|
+| pgoutput | All origins (`:any`) | PostgreSQL 16 or later |
+| pglogical | Local changes (`:none`) | Any supported source release |
+
+On PostgreSQL 15, pgoutput with `origin: :none` fails preflight and activation
+with `:origin_unsupported` before checkpoint binding. A snapshot seeds current
+table state, which can include rows written by other origins.
+
+The checkpoint records the effective mode. AshReplicant verifies it on reconnect. Switching between omission and the decoder's default keeps
+the same contract. For a different policy, follow the
+[origin mode cutover](../../how-to/upgrade.md#change-the-replication-origin-mode).
 
 ## Transport events
 

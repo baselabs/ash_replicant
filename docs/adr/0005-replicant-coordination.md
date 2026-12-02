@@ -103,11 +103,17 @@ It also moved the Postgrex requirement to `~> 0.23`.
 
 ## Amendment (2026-12-02)
 
-The public dependency is `>= 3.0.0 and < 4.0.0-0`. Replicant 3 adds intake
-pacing and receive-silence recovery. The adapter forwards the same start options
-for startup and preflight, including the new `receive_timeout` option.
-See [pipeline admission](../../documentation/topics/operations/pipeline-admission.md)
-for the transport option and event contracts.
+The public dependency is `>= 3.1.0 and < 4.0.0-0`. The adapter forwards
+`receive_timeout` for intake recovery and `origin` for WAL origin selection.
+Replicant 3.0.0 ignores `origin`, so the dependency floor must admit only
+versions that honor it.
+
+The source release probe refuses pgoutput local-only filtering before the
+session identity callback can bind a checkpoint. The contract includes the
+effective policy. The decoder default stays implicit so existing fingerprints,
+including those used by snapshot attempts, keep their meaning. See
+[pipeline admission](../../documentation/topics/operations/pipeline-admission.md)
+for transport options and events.
 
 ## Evidence
 

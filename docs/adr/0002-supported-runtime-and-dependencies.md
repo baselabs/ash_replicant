@@ -16,7 +16,7 @@ October 28, November 5 and November 24, 2026 (the Ash security floor is now
 [ADR-0027](0027-postgresql-server-support.md) for source support and qualification.
 
 > **Dependency floor amendment (2026-12-02).** Postgrex is declared `~> 0.23` and
-> Replicant `>= 3.0.0 and < 4.0.0-0`: see the
+> Replicant `>= 3.1.0 and < 4.0.0-0`: see the
 > [transport coordination decision](0005-replicant-coordination.md#amendment-2026-12-02).
 > The [compatibility table](../../documentation/topics/about/compatibility.md)
 > records the current locks. The Postgrex 0.22.4 statements below are the earlier floor.

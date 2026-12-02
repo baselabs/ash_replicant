@@ -43,6 +43,7 @@ defmodule AshReplicant.Pipeline do
   Absent, `nil`, `false`, and `[]` all mean "not configured" — the supervisor
   boots with zero children, so a blank install compiles and runs. Configured
   pipelines use the same option schema as `AshReplicant.start_link/1`.
+  Set `origin: :none` in this configuration to stream local changes only.
 
   ## A half-configured pipeline fails closed
 

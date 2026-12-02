@@ -11,7 +11,7 @@ defmodule AshReplicant.CoverageTest do
   """
   use ExUnit.Case, async: true
 
-  alias AshReplicant.Coverage
+  alias AshReplicant.{Coverage, Error, SourceSet}
 
   @table {"public", "orders"}
   @other {"public", "other"}
@@ -52,13 +52,28 @@ defmodule AshReplicant.CoverageTest do
 
   test "the census admission gate refuses unsupported releases as configuration errors" do
     for version <- [149_999, 200_000] do
-      assert {:error, %AshReplicant.Error{reason: :source_release_unsupported}} =
-               Coverage.supported_release_gate(version)
+      assert {:error, %Error{reason: :source_release_unsupported}} =
+               Coverage.supported_release_gate(version, %SourceSet{})
     end
 
     for version <- [150_000, 199_999] do
-      assert :ok = Coverage.supported_release_gate(version)
+      assert :ok = Coverage.supported_release_gate(version, %SourceSet{})
     end
+  end
+
+  test "the census release gate refuses only pgoutput's local-only filter on PostgreSQL 15" do
+    local_pgoutput = %SourceSet{decoder: :pgoutput, origin: :none}
+
+    for release <- [150_000, 159_999] do
+      assert {:error, %Error{reason: :origin_unsupported, shape: nil}} =
+               Coverage.supported_release_gate(release, local_pgoutput)
+    end
+
+    assert :ok = Coverage.supported_release_gate(160_000, local_pgoutput)
+    assert :ok = Coverage.supported_release_gate(150_000, %SourceSet{origin: :any})
+
+    local_pglogical = %SourceSet{decoder: :pglogical, origin: :none}
+    assert :ok = Coverage.supported_release_gate(150_000, local_pglogical)
   end
 
   describe "census connection admission — a database-less opts list never starts a pool" do

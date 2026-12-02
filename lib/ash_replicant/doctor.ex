@@ -310,15 +310,12 @@ defmodule AshReplicant.Doctor do
         [check_source_reachable(:ok) | judged_source_checks(plan, contract, probed, durable)]
 
       {:error, {:unsupported_release, release}} ->
-        # The version query succeeded. Report the release refusal before
-        # the remaining source checks can query any catalogs.
+        release_check = check_source_release(release, plan.source_set)
+
         [
           check_source_reachable(:ok),
-          check_source_release(release, plan.source_set.decoder)
-          | skipped(
-              @source_check_names -- [:source_release],
-              :source_release_unsupported
-            )
+          release_check
+          | skipped(@source_check_names -- [:source_release], release_check.reason)
         ]
 
       {:error, :unreachable} ->
@@ -354,7 +351,7 @@ defmodule AshReplicant.Doctor do
     coverage = coverage_verdicts(plan, contract, probed)
 
     [
-      check_source_release(probed.release, plan.source_set.decoder),
+      check_source_release(probed.release, plan.source_set),
       check_source_plugin(probed.extension, plan.source_set),
       check_privileges(%{
         superuser?: probed.role.superuser?,
@@ -596,28 +593,29 @@ defmodule AshReplicant.Doctor do
     do: fail(:source_reachable, :source, :source_unreachable)
 
   @doc """
-  The source PostgreSQL version. Activation and diagnosis both fail a
-  known release that Replicant does not support.
+  Check the source PostgreSQL version against the decoder and its options.
+  A decoder atom checks that decoder with its default options.
   """
-  @spec check_source_release(integer() | String.t() | nil, :pgoutput | :pglogical) :: Check.t()
-  def check_source_release(version, decoder) when is_binary(version) do
+  @spec check_source_release(integer() | String.t() | nil, SourceSet.t() | SourceSet.decoder()) ::
+          Check.t()
+  def check_source_release(version, decoder) when decoder in [:pgoutput, :pglogical],
+    do: check_source_release(version, %SourceSet{decoder: decoder})
+
+  def check_source_release(version, source_set) when is_binary(version) do
     case Integer.parse(version) do
-      {release, ""} -> check_source_release(release, decoder)
-      _other -> check_source_release(nil, decoder)
+      {release, ""} -> check_source_release(release, source_set)
+      _other -> check_source_release(nil, source_set)
     end
   end
 
-  def check_source_release(version, _decoder) when is_integer(version) do
-    case SourceSet.check_supported_release(version) do
-      {:error, :source_release_unsupported} ->
-        fail(:source_release, :source, :source_release_unsupported)
-
-      :ok ->
-        pass(:source_release, :source, :ok)
+  def check_source_release(version, %SourceSet{} = source_set) when is_integer(version) do
+    case SourceSet.check_supported_release(version, source_set) do
+      {:error, reason} -> fail(:source_release, :source, reason)
+      :ok -> pass(:source_release, :source, :ok)
     end
   end
 
-  def check_source_release(_unknown, _decoder),
+  def check_source_release(_unknown, %SourceSet{}),
     do: warn(:source_release, :source, :source_release_unknown)
 
   @doc """

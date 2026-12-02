@@ -95,6 +95,7 @@ defmodule AshReplicant.Status do
     :publication_contract_incompatible,
     :decoder_contract_incompatible,
     :source_release_unsupported,
+    :origin_unsupported,
     :duplicate_source,
     :source_table_missing,
     :source_table_unmapped,

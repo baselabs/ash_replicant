@@ -11,6 +11,8 @@ defmodule AshReplicant.SourceSetTest do
   use ExUnit.Case, async: true
 
   alias AshReplicant.SourceSet
+  alias AshReplicant.Test.Marquee.Sink
+  alias Replicant.Config
 
   test "an absent decoder defaults to pgoutput with the publication rule" do
     assert {:ok, set} = normalize(publication: "orders_pub")
@@ -37,7 +39,7 @@ defmodule AshReplicant.SourceSetTest do
 
       transport_opts = SourceSet.transport_options(opts, opts[:sink], "source_set_fixture")
       assert Keyword.fetch!(transport_opts, :receive_timeout) == timeout
-      assert {:ok, %{receive_timeout: ^timeout}} = Replicant.Config.validate(transport_opts)
+      assert {:ok, %{receive_timeout: ^timeout}} = Config.validate(transport_opts)
     end
   end
 
@@ -45,6 +47,34 @@ defmodule AshReplicant.SourceSetTest do
     for timeout <- [nil, false, :invalid, "30000", 2.0, -1, 0, 1, 4_294_967_296] do
       opts = [sink: AshReplicant.Test.Marquee.Sink, receive_timeout: timeout]
       assert SourceSet.validate_start_options(opts) == {:error, {:invalid, :receive_timeout}}
+    end
+  end
+
+  test "explicit origin modes validate and reach both the transport and the normalized source" do
+    table_sets = [[publication: "orders_pub"], [decoder: :pglogical, replication_sets: "default"]]
+
+    for table_set <- table_sets, origin <- [:any, :none] do
+      opts = [sink: Sink, connection: [database: "postgres"], origin: origin] ++ table_set
+      assert :ok = SourceSet.validate_start_options(opts)
+
+      transport = SourceSet.transport_options(opts, Sink, "source_set_fixture")
+      assert Keyword.fetch!(transport, :origin) == origin
+      assert {:ok, %{origin: ^origin}} = Config.validate(transport)
+      assert {:ok, %SourceSet{origin: ^origin}} = normalize([origin: origin] ++ table_set)
+    end
+  end
+
+  test "an omitted origin stays omitted in the transport plan" do
+    transport = SourceSet.transport_options([publication: "pub"], Sink, "source_set_fixture")
+
+    refute Keyword.has_key?(transport, :origin)
+    assert {:ok, %SourceSet{origin: nil}} = normalize(publication: "orders_pub")
+  end
+
+  test "start option validation rejects invalid origin values" do
+    for invalid <- [nil, false, "none", :local] do
+      assert SourceSet.validate_start_options(sink: Sink, origin: invalid) ==
+               {:error, {:invalid, :origin}}
     end
   end
 

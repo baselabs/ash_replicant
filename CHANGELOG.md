@@ -13,6 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Accept `origin: :any | :none` in pipeline configuration. Activation and preflight
+  refuse pgoutput local-only filtering on PostgreSQL 15 with `:origin_unsupported`.
+
+### Changed
+
+- Require Replicant 3.1.0 or later in the 3.x line.
+- Bind checkpoint contracts to the effective replication origin policy. Changing it
+  requires a [cutover](documentation/how-to/upgrade.md#change-the-replication-origin-mode).
+
 ## [4.0.0] - 2026-12-02
 
 ### Added

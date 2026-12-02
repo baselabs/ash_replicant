@@ -32,6 +32,7 @@ defmodule AshReplicant.Error do
           | :publication_contract_incompatible
           | :decoder_contract_incompatible
           | :source_release_unsupported
+          | :origin_unsupported
           | :source_column_missing
           | :source_column_unmapped
           | :source_replica_identity
@@ -143,6 +144,7 @@ defmodule AshReplicant.Error do
     :decoder_contract_incompatible,
     # ADR-0027: refuse an unsupported source before probing its catalogs.
     :source_release_unsupported,
+    :origin_unsupported,
     :source_column_missing,
     :source_column_unmapped,
     :source_replica_identity,

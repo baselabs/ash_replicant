@@ -16,8 +16,7 @@ defmodule AshReplicant.Checkpoint.Identity do
   line are mechanically detectable because the declared skip set is recorded.
   """
 
-  alias AshReplicant.{Error, Resolver, Resource.Info}
-  alias AshReplicant.Sql
+  alias AshReplicant.{Error, Resolver, Resource.Info, SourceSet, Sql}
 
   @contract_version 1
   @checkpoint_table "ash_replicant_checkpoints"
@@ -26,6 +25,7 @@ defmodule AshReplicant.Checkpoint.Identity do
           required(:contract_version) => pos_integer(),
           required(:publication) => [String.t()],
           optional(:decoder) => :pglogical,
+          optional(:origin) => SourceSet.origin(),
           optional(:replication_sets) => [String.t()],
           required(:relations) => [relation()],
           required(:ignores) => [term()]
@@ -57,8 +57,7 @@ defmodule AshReplicant.Checkpoint.Identity do
   encoding + sha256 fingerprint) for a sink config and the admitted
   decoder-scoped source set (ADR-0026).
   """
-  @spec build_contract(map(), AshReplicant.SourceSet.t()) ::
-          {:ok, contract()} | {:error, term()}
+  @spec build_contract(map(), SourceSet.t()) :: {:ok, contract()} | {:error, term()}
   def build_contract(sink_config, source_set) do
     with {:ok, manifest} <- canonical_contract(sink_config, source_set) do
       encoded = encode(manifest)
@@ -73,17 +72,13 @@ defmodule AshReplicant.Checkpoint.Identity do
   decoder-scoped table-set names sorted. Value-free by construction
   (schema/table/column names, module atoms, type terms).
 
-  A `:pgoutput` set builds the EXACT pre-decoder manifest shape — no
-  `:decoder` key — so a stored v1 manifest keeps classifying `:equal`
-  (upgrade-in-place). A pglogical set records `decoder:`, the replication
-  set names, and `publication: []`.
+  A pgoutput set has no `:decoder` key. A pglogical set records the decoder
+  and replication sets with `publication: []`. The manifest records `:origin`
+  only for a policy that differs from the decoder's historical default. The
+  default keeps the same encoding and fingerprint as an existing manifest.
   """
-  @spec canonical_contract(map(), AshReplicant.SourceSet.t()) ::
-          {:ok, manifest()} | {:error, term()}
-  def canonical_contract(
-        %{domains: domains} = sink_config,
-        %AshReplicant.SourceSet{} = source_set
-      )
+  @spec canonical_contract(map(), SourceSet.t()) :: {:ok, manifest()} | {:error, term()}
+  def canonical_contract(%{domains: domains} = sink_config, %SourceSet{} = source_set)
       when is_list(domains) do
     source_fields =
       case source_set.decoder do
@@ -98,6 +93,7 @@ defmodule AshReplicant.Checkpoint.Identity do
           }
       end
 
+    source_fields = source_fields |> Map.put(:origin, source_set.origin) |> canonical_origin()
     build_canonical(sink_config, source_fields)
   end
 
@@ -137,7 +133,7 @@ defmodule AshReplicant.Checkpoint.Identity do
   @spec encode(manifest()) :: binary()
   def encode(manifest), do: :erlang.term_to_binary(manifest, [:deterministic])
 
-  @doc "Decode a stored contract term. Unknown formats and removed decoders return `:error`."
+  @doc "Decode a stored manifest. Unknown formats and invalid source options return `:error`."
   @spec decode(binary()) :: {:ok, manifest()} | :error
   # The bytes are this library's own checkpoint encoding. `:safe` refuses new atoms and
   # external function references, and only a matched manifest map is returned.
@@ -146,7 +142,8 @@ defmodule AshReplicant.Checkpoint.Identity do
     case :erlang.binary_to_term(binary, [:safe]) do
       %{contract_version: v, publication: _, relations: _, ignores: _} = manifest
       when is_integer(v) and
-             (not is_map_key(manifest, :decoder) or manifest.decoder == :pglogical) ->
+             (not is_map_key(manifest, :decoder) or manifest.decoder == :pglogical) and
+             (not is_map_key(manifest, :origin) or manifest.origin in [:any, :none]) ->
         {:ok, manifest}
 
       _other ->
@@ -197,18 +194,20 @@ defmodule AshReplicant.Checkpoint.Identity do
   Classify a stored manifest against the current one.
 
   - `nil` stored (adopted row, first bind) → `{:compatible, :initialized}`.
-  - `:equal` — identical contracts.
+  - `:equal` — identical contracts, including omitted and explicit decoder defaults.
   - `{:compatible, kind}` — set-monotone growth: new relations, brand-new
     columns, skip additions (columns → skips), ignore additions.
-  - `{:incompatible, reason}` — anything else: version, publication, relation
-    removal/retargeting, column removal/re-targeting/type change/sensitivity
-    flip, skip reactivation, tenant-source change.
+  - `{:incompatible, reason}` — anything else: version, publication, origin
+    policy, relation removal or retargeting, column removal, retargeting,
+    type or sensitivity changes, skip reactivation, tenant-source changes.
   """
   @spec classify(manifest() | nil, manifest()) ::
           :equal | {:compatible, atom()} | {:incompatible, atom()}
   def classify(nil, _current), do: {:compatible, :initialized}
 
   def classify(stored, current) do
+    stored = canonical_origin(stored)
+    current = canonical_origin(current)
     current_relation_keys = MapSet.new(current.relations, &{&1.schema, &1.table})
 
     # An ignore removed WITHOUT the table becoming a mapped relation is a
@@ -235,6 +234,9 @@ defmodule AshReplicant.Checkpoint.Identity do
 
       stored.publication != current.publication ->
         {:incompatible, :publication}
+
+      Map.get(stored, :origin) != Map.get(current, :origin) ->
+        {:incompatible, :origin}
 
       MapSet.size(orphaned_ignores) > 0 ->
         {:incompatible, :ignores}
@@ -479,6 +481,14 @@ defmodule AshReplicant.Checkpoint.Identity do
   end
 
   defp decoder_name(manifest), do: Map.get(manifest, :decoder, :pgoutput)
+
+  defp canonical_origin(manifest) do
+    default = manifest |> decoder_name() |> SourceSet.default_origin()
+
+    if Map.get(manifest, :origin) in [nil, default],
+      do: Map.delete(manifest, :origin),
+      else: manifest
+  end
 
   defp index_relations(relations), do: Map.new(relations, &{{&1.schema, &1.table}, &1})
 

@@ -133,6 +133,7 @@ defmodule AshReplicant.ErrorTest do
           :publication_contract_incompatible,
           :decoder_contract_incompatible,
           :source_release_unsupported,
+          :origin_unsupported,
           :source_column_missing,
           :source_column_unmapped,
           :source_replica_identity,

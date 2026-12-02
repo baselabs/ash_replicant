@@ -14,6 +14,7 @@ defmodule AshReplicant.DoctorProbeTest do
 
   alias AshReplicant.Doctor.Error, as: DoctorError
   alias AshReplicant.Doctor.Probe
+  alias AshReplicant.SourceSet
 
   describe "admit!/1 rejects every write shape" do
     test "a bare data-modifying statement is refused" do
@@ -187,12 +188,22 @@ defmodule AshReplicant.DoctorProbeTest do
 
   test "the probe rejects unsupported releases before proceeding to catalog reads" do
     for version <- [149_999, 200_000] do
-      assert {:error, {:unsupported_release, ^version}} = Probe.guard_supported_release(version)
+      assert {:error, {:unsupported_release, ^version}} =
+               Probe.guard_supported_release(version, %SourceSet{})
     end
 
     for version <- [150_000, 199_999] do
-      assert :ok = Probe.guard_supported_release(version)
+      assert :ok = Probe.guard_supported_release(version, %SourceSet{})
     end
+  end
+
+  test "the read-only probe refuses the PostgreSQL 15 local-only filter" do
+    source_set = %SourceSet{decoder: :pgoutput, origin: :none}
+
+    assert {:error, {:unsupported_release, 150_000}} =
+             Probe.guard_supported_release(150_000, source_set)
+
+    assert :ok = Probe.guard_supported_release(160_000, source_set)
   end
 
   describe "statement-fault classification" do

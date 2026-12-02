@@ -688,7 +688,7 @@ defmodule AshReplicant.Coverage do
 
   @doc """
   Read `server_version_num` before querying the identity or decoder
-  catalogs so an unsupported source returns `:source_release_unsupported`.
+  catalogs to check both source release support and decoder options.
   """
   @spec sql_release_probe() :: String.t()
   def sql_release_probe do
@@ -867,7 +867,7 @@ defmodule AshReplicant.Coverage do
   # the configured replication sets and reads their explicit table census.
   defp collect_census(conn, %SourceSet{} = source_set) do
     with {:ok, %{rows: [[version]]}} <- query(conn, sql_release_probe()),
-         :ok <- supported_release_gate(version),
+         :ok <- supported_release_gate(version, source_set),
          {:ok, %{rows: [[^version, system_identifier, database]]}} <-
            query(conn, sql_identity_probe()),
          {:ok, table_rows} <- census_table_rows(conn, SourceSet.census_member(source_set)) do
@@ -901,14 +901,11 @@ defmodule AshReplicant.Coverage do
   # Preflight and reconnect preserve %Error{} as a rule verdict. A bare
   # atom would fall into the unreachable/deferred class.
   @doc false
-  @spec supported_release_gate(term()) :: :ok | {:error, Error.t()}
-  def supported_release_gate(version) do
-    case SourceSet.check_supported_release(version) do
-      :ok ->
-        :ok
-
-      {:error, :source_release_unsupported} ->
-        {:error, %Error{reason: :source_release_unsupported}}
+  @spec supported_release_gate(term(), SourceSet.t()) :: :ok | {:error, Error.t()}
+  def supported_release_gate(version, source_set) do
+    case SourceSet.check_supported_release(version, source_set) do
+      :ok -> :ok
+      {:error, reason} -> {:error, %Error{reason: reason}}
     end
   end
 

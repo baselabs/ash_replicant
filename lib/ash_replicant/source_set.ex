@@ -17,6 +17,8 @@ defmodule AshReplicant.SourceSet do
   querying any decoder-specific catalogs.
   """
 
+  alias Replicant.Config
+
   @table_set_keys %{pgoutput: :publication, pglogical: :replication_sets}
   @decoders Map.keys(@table_set_keys)
   @removed_options [:tables, :allow_keyless_tables, :schema_check_interval]
@@ -32,6 +34,10 @@ defmodule AshReplicant.SourceSet do
     publication: [type: @table_set_type, doc: "One or more pgoutput publications."],
     decoder: [type: {:in, [:pgoutput, :pglogical]}, doc: "Defaults to pgoutput."],
     replication_sets: [type: @table_set_type, doc: "One or more pglogical replication sets."],
+    origin: [
+      type: {:in, [:any, :none]},
+      doc: "Stream all (`:any`) or local (`:none`) origins. Default varies by decoder."
+    ],
     go_forward_only: [
       type: :any,
       doc: "Set to true to start go-forward without a backfill. Other values are false."
@@ -93,12 +99,17 @@ defmodule AshReplicant.SourceSet do
 
   defstruct decoder: :pgoutput,
             publication: nil,
-            replication_sets: nil
+            replication_sets: nil,
+            origin: nil
+
+  @type decoder :: :pgoutput | :pglogical
+  @type origin :: :any | :none
 
   @type t :: %__MODULE__{
-          decoder: :pgoutput | :pglogical,
+          decoder: decoder(),
           publication: [String.t()] | nil,
-          replication_sets: [String.t()] | nil
+          replication_sets: [String.t()] | nil,
+          origin: origin() | nil
         }
 
   @doc false
@@ -131,13 +142,14 @@ defmodule AshReplicant.SourceSet do
   @spec normalize(keyword(), module(), String.t()) :: {:ok, t()} | {:error, atom()}
   def normalize(opts, sink, slot_name) do
     with :ok <- reject_empty_table_set(opts),
-         {:ok, %{decoder: decoder, publication: publication, replication_sets: replication_sets}} <-
-           opts |> transport_options(sink, slot_name) |> Replicant.Config.validate() do
+         {:ok, config} <-
+           opts |> transport_options(sink, slot_name) |> Config.validate() do
       {:ok,
        %__MODULE__{
-         decoder: decoder,
-         publication: publication,
-         replication_sets: replication_sets
+         decoder: config.decoder,
+         publication: config.publication,
+         replication_sets: config.replication_sets,
+         origin: config.origin
        }}
     else
       {:error, %Replicant.Error{reason: reason}} -> {:error, reason}
@@ -169,10 +181,30 @@ defmodule AshReplicant.SourceSet do
   def table_set_keys, do: @table_set_keys
 
   @doc false
+  @spec default_origin(decoder()) :: origin()
+  def default_origin(:pgoutput), do: :any
+  def default_origin(:pglogical), do: :none
+
+  @doc false
   @spec check_supported_release(term()) :: :ok | {:error, :source_release_unsupported}
   def check_supported_release(version) do
     if Replicant.supported_server_version?(version),
       do: :ok,
       else: {:error, :source_release_unsupported}
+  end
+
+  @doc false
+  @spec check_supported_release(term(), t()) ::
+          :ok | {:error, :source_release_unsupported | :origin_unsupported}
+  def check_supported_release(version, %__MODULE__{} = source_set) do
+    with :ok <- check_supported_release(version) do
+      case source_set do
+        %__MODULE__{decoder: :pgoutput, origin: :none} when version < 160_000 ->
+          {:error, :origin_unsupported}
+
+        %__MODULE__{} ->
+          :ok
+      end
+    end
   end
 end

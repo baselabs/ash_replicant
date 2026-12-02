@@ -221,8 +221,9 @@ defmodule AshReplicant.Doctor.Probe do
   `:permission_denied`; another statement fault remains `:query_failed`. The
   caller can therefore preserve established reachability and report the
   unjudgeable checks without calling a responding server unreachable. A
-  release unsupported by Replicant returns `{:error, {:unsupported_release,
-  version}}` before the identity or decoder catalog queries.
+  source release incompatible with the configured decoder options returns
+  `{:error, {:unsupported_release, version}}` before the identity or decoder
+  catalog queries.
   """
   @spec gather(keyword(), SourceSet.t(), String.t()) ::
           {:ok, map()}
@@ -296,7 +297,7 @@ defmodule AshReplicant.Doctor.Probe do
 
   defp collect(conn, source_set, slot_name) do
     with {:ok, %{rows: [[release]]}} <- query(conn, Coverage.sql_release_probe()),
-         :ok <- guard_supported_release(release),
+         :ok <- guard_supported_release(release, source_set),
          {:ok, %{rows: [[^release, system_identifier, database]]}} <-
            query(conn, Coverage.sql_identity_probe()),
          # The extension read runs BEFORE the table-set probes: with the
@@ -333,11 +334,12 @@ defmodule AshReplicant.Doctor.Probe do
   end
 
   @doc false
-  @spec guard_supported_release(term()) :: :ok | {:error, {:unsupported_release, term()}}
-  def guard_supported_release(release) do
-    case SourceSet.check_supported_release(release) do
+  @spec guard_supported_release(term(), SourceSet.t()) ::
+          :ok | {:error, {:unsupported_release, term()}}
+  def guard_supported_release(release, source_set) do
+    case SourceSet.check_supported_release(release, source_set) do
       :ok -> :ok
-      {:error, :source_release_unsupported} -> {:error, {:unsupported_release, release}}
+      {:error, _reason} -> {:error, {:unsupported_release, release}}
     end
   end
 
@@ -533,7 +535,7 @@ defmodule AshReplicant.Doctor.Probe do
 
   defp read_slot(conn, slot_name) do
     with {:ok, %{rows: [[release]]}} <- query(conn, Coverage.sql_release_probe()),
-         :ok <- guard_supported_release(release),
+         :ok <- SourceSet.check_supported_release(release),
          {:ok, result} <- query(conn, sql_replication_slot(), [slot_name]) do
       case result do
         %{rows: []} -> nil
