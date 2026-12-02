@@ -13,6 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Forward `receive_timeout` to Replicant. Set a timeout in milliseconds to recover
+  from a silent replication stream. The watchdog defaults to `:infinity` (off).
+
+### Changed
+
+- Require Replicant 3.x. `max_inflight_lag` now budgets queued replication payload and
+  separately bounds retained transaction and batch payload. Intake pauses at the budget
+  and resumes as the queue drains. Review the
+  [Replicant 3.0 upgrade notes](https://hexdocs.pm/replicant/3.0.0/upgrade.html#migrate-backpressure-alerts)
+  before migrating alert handlers, including handlers for the disconnected event.
+
 ## [3.0.1] - 2026-12-01
 
 ### Changed

@@ -49,7 +49,14 @@ defmodule AshReplicant.SourceSet do
       type: @transport_settings,
       doc: "Replicant in-flight transaction streaming options. Nil disables streaming."
     ],
-    max_inflight_lag: [type: :pos_integer, doc: "Maximum in-flight WAL byte lag."],
+    max_inflight_lag: [
+      type: :pos_integer,
+      doc: "Byte budget for queued replication payload and, separately, retained payload."
+    ],
+    receive_timeout: [
+      type: {:or, [{:in, [:infinity]}, {:in, 2..4_294_967_295}]},
+      doc: "Receive watchdog in milliseconds (2 to 4,294,967,295). Defaults to `:infinity` (off)."
+    ],
     max_command_retries: [type: :non_neg_integer, doc: "Replication command retry budget."],
     failover: [type: :boolean, doc: "Enable a PostgreSQL failover replication slot."]
   ]

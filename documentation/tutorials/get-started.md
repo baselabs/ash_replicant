@@ -137,6 +137,7 @@ AshReplicant.start_link(
   snapshot: false,
   census: [interval_ms: 60_000, jitter_ratio: 0.1, timeout_ms: 10_000],
   max_inflight_lag: 64 * 1024 * 1024,
+  receive_timeout: 60_000,
   max_command_retries: 5,
   failover: false
 )
@@ -151,5 +152,6 @@ The child spec uses `shutdown: :infinity` to let admitted database work drain
 and the terminal record settle before shutdown. Use the same start options
 as above. The owner clears the resolved generation when delivery ends.
 
-See [pipeline admission](../topics/operations/pipeline-admission.md) for decoder,
-snapshot, and census options.
+This example budgets 64 MiB for queued replication payload and enables the receive
+watchdog. See [pipeline admission](../topics/operations/pipeline-admission.md) for
+transport, snapshot, and census options.

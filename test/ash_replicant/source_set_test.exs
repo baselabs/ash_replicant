@@ -24,6 +24,30 @@ defmodule AshReplicant.SourceSetTest do
     assert set.publication == ["a", "b"]
   end
 
+  test "the receive watchdog option reaches Replicant unchanged" do
+    for timeout <- [:infinity, 2, 30_000, 4_294_967_295] do
+      opts = [
+        sink: AshReplicant.Test.Marquee.Sink,
+        connection: [database: "postgres"],
+        publication: "orders_pub",
+        receive_timeout: timeout
+      ]
+
+      assert :ok = SourceSet.validate_start_options(opts)
+
+      transport_opts = SourceSet.transport_options(opts, opts[:sink], "source_set_fixture")
+      assert Keyword.fetch!(transport_opts, :receive_timeout) == timeout
+      assert {:ok, %{receive_timeout: ^timeout}} = Replicant.Config.validate(transport_opts)
+    end
+  end
+
+  test "start option validation rejects malformed and out-of-range receive timeouts" do
+    for timeout <- [nil, false, :invalid, "30000", 2.0, -1, 0, 1, 4_294_967_296] do
+      opts = [sink: AshReplicant.Test.Marquee.Sink, receive_timeout: timeout]
+      assert SourceSet.validate_start_options(opts) == {:error, {:invalid, :receive_timeout}}
+    end
+  end
+
   test "pgoutput without a publication fails with the config atom" do
     assert normalize([]) == {:error, :config_invalid}
     assert normalize(publication: "") == {:error, :config_invalid}

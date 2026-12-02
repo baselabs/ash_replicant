@@ -32,6 +32,9 @@ defmodule AshReplicant.Resource do
   Other verifiers enforce the required version-table shape for SCD2, the
   protected attributes and actions for snapshot provenance, and the immutable
   action and five-column identity for append logs.
+
+  Configure transport options such as `max_inflight_lag` and `receive_timeout`
+  through `AshReplicant.start_link/1` or the supervised pipeline's start options.
   """
 
   @replicant %Spark.Dsl.Section{

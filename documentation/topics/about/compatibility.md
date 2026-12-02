@@ -27,7 +27,7 @@ and the [decoder options](../operations/pipeline-admission.md).
 | `ash` | `>= 3.38.1 and < 4.0.0-0` | 3.38.1 | 3.38.1 | Storage-cast input safety. The upper bound excludes Ash 4 prereleases. [EEF-CVE-2026-120299](https://osv.dev/vulnerability/EEF-CVE-2026-120299) |
 | `ash_postgres` | `~> 2.13` | 2.13.0 declared | 2.15.2 | Destination data layer. The reviewed lock uses AshSql 0.8.8. |
 | `spark` | `~> 2.7.0` | 2.7.6 effective | 2.7.9 | Ash raises the lower bound for the Spark resource DSL. |
-| `replicant` | `>= 2.1.0 and < 3.0.0-0` | 2.1.0 | 2.1.0 | Source decoder and transport capabilities. |
+| `replicant` | `>= 3.0.0 and < 4.0.0-0` | 3.0.0 | 3.0.0 | Source decoder and transport capabilities. |
 | `postgrex` | `~> 0.23` | 0.23.0 | 0.23.0 | Source connections match the Replicant dependency. |
 | `db_connection` | `>= 2.10.3 and < 3.0.0-0` | 2.10.3 | 2.10.3 | Doctor classifies connection errors. [EEF-CVE-2026-133555](https://osv.dev/vulnerability/EEF-CVE-2026-133555) |
 | `ash_onetime` | `>= 1.3.2 and < 2.0.0-0` | 1.3.2 | 1.5.0 | Local action idempotency and message replay. The upper bound preserves the 1.x action contract. |

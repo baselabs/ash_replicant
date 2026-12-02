@@ -24,6 +24,9 @@ supervisor. Use one of the two decoder/table-set pairs.
 [decoder: :pglogical, publication: "orders"]
 ```
 
+Size `max_inflight_lag` for queued and retained replication payload. Monitor retained
+WAL separately. Set `receive_timeout` to enable recovery from receive silence.
+
 Run preflight before activation. Read doctor output in the running application
 when you need node-local readiness. See [installation](documentation/how-to/install.md),
 [pipeline admission](documentation/topics/operations/pipeline-admission.md), and

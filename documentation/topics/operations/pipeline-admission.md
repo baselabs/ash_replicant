@@ -24,8 +24,16 @@ that runs for each admitted pipeline.
   selects sink-owned incremental backfill. Both modes are physically effect-once
   for resources declaring `snapshot_provenance true` (ADR-0017); incremental
   activation requires every mapped resource to opt in.
-- `:streaming`, `:max_inflight_lag`, `:max_command_retries`, and `:failover`.
-  passed through unchanged to Replicant.
+- `:streaming`, `:max_command_retries`, and `:failover`. Passed through to Replicant.
+- `:max_inflight_lag`. Queued replication payload budget in bytes (default 64 MiB).
+  Replicant pauses intake at its queue watermarks and resumes as the assembler
+  drains. The same setting separately bounds retained transaction and batch
+  payload. Monitor PostgreSQL WAL retention independently.
+- `:receive_timeout`. Enable recovery from receive silence during unpaused streaming
+  with an integer from 2 to 4,294,967,295 milliseconds. Defaults to `:infinity` (off).
+  The effective deadline can increase based on the source session's
+  `wal_sender_timeout`. See the
+  [Replicant receive watchdog guide](https://hexdocs.pm/replicant/3.0.0/recover.html#recover-a-silent-stream).
 - `:decoder` and `:replication_sets`. select `:pgoutput` (the default)
   or `:pglogical`. The latter requires replication set names. An unsupported
   decoder or missing or malformed table-set option returns
@@ -41,6 +49,21 @@ that runs for each admitted pipeline.
   bounds reject activation with `:census_options_invalid`. Exact bounds are
   `interval_ms: 50..86_400_000`, `jitter_ratio: 0.0..0.5`,
   `timeout_ms: 1..60_000`, and `max_consecutive_faults: 1..1_000`.
+
+## Transport events
+
+Replicant emits `[:replicant, :connection, :paused]` and `:resumed` as intake crosses
+the queue watermarks. Alert on `[:replicant, :connection, :stalled]` for queued work
+that has made no progress for five seconds. Retained payload exhaustion emits
+`[:replicant, :buffer, :exhausted]` and halts with `:buffer_limit_exceeded`.
+The `[:replicant, :connection, :disconnected]` event carries empty measurements
+and metadata.
+
+The receive watchdog uses `[:replicant, :connection, :health]`, `:receive_timeout`,
+and `:slot_release_wait` for probes, missed reply deadlines, and waits for the slot
+after a watchdog reconnect. See the
+[Replicant event reference](https://hexdocs.pm/replicant/3.0.0/Replicant.Telemetry.html)
+for measurements and metadata.
 
 ## Continuous invariant census
 

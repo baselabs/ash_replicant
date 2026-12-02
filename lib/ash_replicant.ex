@@ -63,8 +63,11 @@ defmodule AshReplicant do
     * `:snapshot` — `false`, Replicant's v1 snapshot (`true`), or sink-owned
       incremental snapshot options (`[mode: :incremental, ...]`). Incremental
       mode requires every mapped resource to declare `snapshot_provenance true`.
-    * `:streaming`, `:max_inflight_lag`, `:max_command_retries`, and `:failover`
-      — passed through unchanged to Replicant.
+    * `:streaming`, `:max_command_retries`, and `:failover` are passed through to Replicant.
+    * `:max_inflight_lag` sets the queued-payload byte budget. Replicant pauses intake
+      at the budget, resumes as the queue drains, and separately bounds retained payload.
+    * `:receive_timeout` enables receive-silence recovery during unpaused streaming.
+      Use an integer from 2 to 4,294,967,295 milliseconds or `:infinity` (the default, off).
     * `:messages` — passed through to Replicant; a sink with a declared
       message routing surface gets `messages: true` by default (an explicit
       caller value always wins).
@@ -1139,10 +1142,7 @@ defmodule AshReplicant do
   defp nonempty_binary(value) when is_binary(value) and value != "", do: {:ok, value}
   defp nonempty_binary(_value), do: :error
 
-  # A generation is owned only by a live local owner (ADR-0014): anything
-  # else — a dead owner, a foreign pid shape — fails closed at every
-  # consumer. Remote pids cannot be checked locally and cannot occur on the
-  # single-node runtime Replicant 1.x guarantees; treat them as unowned.
+  # Only a live local owner can own a generation (ADR-0014).
   defp owner_alive?(owner) when is_pid(owner) do
     node(owner) == node() and Process.alive?(owner)
   end

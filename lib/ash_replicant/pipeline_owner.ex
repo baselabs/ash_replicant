@@ -279,11 +279,8 @@ defmodule AshReplicant.PipelineOwner do
     apply_census_report(report, %{state | census_run: nil})
   end
 
-  # The pipeline exited (halt, crash, external stop): the generation is
-  # dead weight — erase only OURS and leave. Replicant 1.x discards the
-  # halt reason at teardown (the halting caller owns the distinguishing
-  # signal), so an unexplained death records the GENERIC terminal cause —
-  # but never over a tombstone a precise writer already left.
+  # On pipeline exit, record a generic terminal cause if no precise cause
+  # was recorded, then erase this owner's generation.
   def handle_info(
         {:DOWN, ref, :process, pid, _reason},
         %{monitor: ref, pipeline_pid: pid} = state

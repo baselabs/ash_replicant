@@ -97,11 +97,17 @@ idle-advance filtered append WAL.
 
 ## Amendment (2026-11-29)
 
-The public dependency is `>= 2.1.0 and < 3.0.0-0`, and the exact-floor cell
-resolves Replicant 2.1.0. Its `supported_server_version?/1` drives source admission
-and diagnosis ([ADR-0027](0027-postgresql-server-support.md)). Replicant requires
-Postgrex `~> 0.23`. The older Replicant floors and Postgrex 0.22.4 lock above
-belong to earlier releases.
+Replicant 2.1.0 introduced the shared `supported_server_version?/1` check for
+source admission and diagnosis ([ADR-0027](0027-postgresql-server-support.md)).
+It also moved the Postgrex requirement to `~> 0.23`.
+
+## Amendment (2026-12-02)
+
+The public dependency is `>= 3.0.0 and < 4.0.0-0`. Replicant 3 adds intake
+pacing and receive-silence recovery. The adapter forwards the same start options
+for startup and preflight, including the new `receive_timeout` option.
+See [pipeline admission](../../documentation/topics/operations/pipeline-admission.md)
+for the transport option and event contracts.
 
 ## Evidence
 

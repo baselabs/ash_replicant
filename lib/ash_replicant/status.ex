@@ -48,9 +48,9 @@ defmodule AshReplicant.Status do
 
   Writers are the parties that know the cause: the sink's halt paths (the
   scrubbed reason), the owner's census halt, and `stop_supervised/1` (an
-  operator stop). Replicant 1.x discards halt reasons at teardown, so an
-  unexplained pipeline death records the generic `:pipeline_terminated` —
-  but only when no tombstone is already present.
+  operator stop). Replicant emits structural transport halt reasons through
+  telemetry. The owner records `:pipeline_terminated` on a pipeline exit when
+  no tombstone is already present.
   """
 
   alias AshReplicant.Destination
@@ -708,9 +708,7 @@ defmodule AshReplicant.Status do
     _kind, _reason -> :invalid
   end
 
-  # The ADR-0014 owner-liveness check, mirrored from `AshReplicant`'s own:
-  # remote pids cannot be checked locally and cannot occur on the
-  # single-node runtime Replicant 1.x guarantees; treat them as unowned.
+  # Only a live local owner can own a generation (ADR-0014).
   defp owner_alive?(owner) when is_pid(owner) do
     node(owner) == node() and Process.alive?(owner)
   end
