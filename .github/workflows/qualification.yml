@@ -10,7 +10,7 @@ on:
     outputs:
       checks:
         description: Expected qualification check inventory
-        value: ${{ jobs.postgres-lanes.outputs.checks }}
+        value: ${{ jobs.gate.outputs.checks }}
 
 defaults:
   run:
@@ -20,18 +20,26 @@ permissions:
   contents: read
 
 # Timeouts follow infra ci.md: twice the slowest green duration, rounded up.
-# Jobs measured under 2.5 minutes get 5; unmeasured jobs get 90, stating why.
+# Jobs measured under 2.5 minutes get 5. Split jobs use measured predecessor steps.
+# At most 29 concurrent hosted jobs: 12 dependency proofs + 5 decoder sources +
+# 8 mutation shards + no-database, performance, package and fresh consumer.
+# Test dependency setup finishes before the no-database and mutation jobs start.
 jobs:
-  postgres-lanes:
-    name: PostgreSQL lanes
+  gate:
+    name: Edit-computable gate
     runs-on: ubuntu-24.04
-    # Runtime setup added to the lane generator; no green run yet.
-    timeout-minutes: 90 # no green run yet
+    # Green run 45895179176: source gate budget 12m00s (contract self-tests 8m32s plus 3m28s for other checks).
+    timeout-minutes: 24
+    env:
+      MIX_ENV: test
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
     outputs:
       engine_major: ${{ steps.lanes.outputs.engine_major }}
-      compatibility: ${{ steps.lanes.outputs.compatibility }}
+      compatibility: ${{ steps.lanes.outputs.compatibility_proofs }}
       decoder: ${{ steps.lanes.outputs.decoder }}
+      mutation: ${{ steps.lanes.outputs.mutation }}
       checks: ${{ steps.lanes.outputs.checks }}
+      mutation_base: ${{ steps.base.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,76 +50,142 @@ jobs:
         with:
           elixir: ${{ steps.toolchain.outputs.elixir }}
           otp: ${{ steps.toolchain.outputs.otp }}
-      - id: lanes
+      # Green run 46744801424: the standalone PostgreSQL declarations job took 0m28s.
+      - name: Generate proof inventory and validate PostgreSQL declarations
+        id: lanes
         run: scripts/ci/postgres-lanes.sh
-      - run: python3 -B -m unittest discover -s scripts -p 'test_postgres_lanes.py'
-
-  no-database:
-    needs: postgres-lanes
-    name: No-database tests
-    runs-on: ubuntu-24.04
-    # Green run 44208487858: No-database tests 38m14s.
-    timeout-minutes: 77
-    permissions:
-      contents: read
-    env:
-      EXPECTED_PG_MAJOR: ${{ needs.postgres-lanes.outputs.engine_major }}
-      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
-      MIX_ENV: test
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/toolchain
-        id: toolchain
-      - uses: ./.github/actions/beam
-        with:
-          elixir: ${{ steps.toolchain.outputs.elixir }}
-          otp: ${{ steps.toolchain.outputs.otp }}
-
-      - run: mix deps.get --check-locked
-      - run: mix deps.compile
-      - run: mix check --except ex_unit
-        id: check
-      - run: elixir --version
-        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
-      - run: scripts/test-prepush.sh
-        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
-      - run: scripts/test-release-checkers.sh
-        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
+      - name: Check format, dependency locks, lint and release declarations
+        run: scripts/ci/check-source.sh
       - run: scripts/test-release-contract.sh
-        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
-      - run: python3 -B -m unittest discover -s scripts -p 'test_qualify.py'
-        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
-      - name: Fixture dependency hygiene
-        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
-        run: scripts/audit-fixtures.sh
-      - name: Test without a Repo
-        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
-        run: env -u ASH_REPLICANT_TEST_URL scripts/run-structural-tests.sh --allow-excluded --exclude integration
-
-      - name: Guard-mutation gates
-        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
-        # Compare the candidate with main, including a new kci/ ref.
-        # An unavailable base or an evidence-machinery change runs the full matrix.
+      - run: scripts/test-prepush.sh
+      - run: python3 -B -m unittest discover -v -s scripts -p 'test_qualify.py'
+      - run: scripts/run-mutation-gates.py --self-test
+      - name: Select one base for all mutation shards
+        id: base
         run: |
           if git fetch --no-tags --quiet origin main; then
-            scripts/run-mutation-gates.py --diff-base FETCH_HEAD
-          else
-            scripts/run-mutation-gates.py
+            sha="$(git rev-parse --verify FETCH_HEAD)"
+            printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
           fi
 
-  compatibility:
-    needs: postgres-lanes
-    name: Dependencies ${{ matrix.label }} / PostgreSQL ${{ matrix.pg_major }}
+  test-build:
+    needs: gate
+    name: Locked test dependency build
     runs-on: ubuntu-24.04
-    # Green run 44224060553: slowest compatibility cell 18m29s.
-    timeout-minutes: 37
+    # Green run 46882679330: test build budget 3m00s (2m10s build and setup plus 0m50s for handoff).
+    timeout-minutes: 6
+    env:
+      MIX_ENV: test
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+        id: toolchain
+      - uses: ./.github/actions/beam
+        with:
+          elixir: ${{ steps.toolchain.outputs.elixir }}
+          otp: ${{ steps.toolchain.outputs.otp }}
+      - run: mix deps.get --check-locked
+      - run: mix deps.compile
+      - name: Preserve the locked dependency build for this run
+        run: tar -cf "$RUNNER_TEMP/test-dependencies.tar" deps _build/test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-dependencies
+          path: ${{ runner.temp }}/test-dependencies.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  no-database:
+    needs: [gate, test-build]
+    name: No-database tests
+    runs-on: ubuntu-24.04
+    # Green run 46882679330: mix check, runtime checkers, no-Repo suite and setup 5m16s.
+    timeout-minutes: 11
+    env:
+      EXPECTED_PG_MAJOR: ${{ needs.gate.outputs.engine_major }}
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
+      MIX_ENV: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+        id: toolchain
+      - uses: ./.github/actions/beam
+        with:
+          elixir: ${{ steps.toolchain.outputs.elixir }}
+          otp: ${{ steps.toolchain.outputs.otp }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-dependencies
+          path: ${{ runner.temp }}
+      - run: tar -xf "$RUNNER_TEMP/test-dependencies.tar"
+      - run: mix compile --warnings-as-errors
+      - run: mix spark.formatter --extensions AshReplicant.Resource --check
+      - run: mix spark.cheat_sheets --check
+      - run: scripts/test-release-checkers.sh --runtime
+      - name: Test without a Repo
+        run: env -u ASH_REPLICANT_TEST_URL scripts/run-structural-tests.sh --allow-excluded --exclude integration
+
+  mutations:
+    needs: [gate, test-build]
+    name: Guard mutations / shard ${{ matrix.index }}
+    runs-on: ubuntu-24.04
+    # Green run 46882679330: shard budget 21m00s (full 81-cell step 33m33s
+    # × 11/20 cells plus 2m32s for setup and uneven cell durations).
+    timeout-minutes: 42
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        include: ${{ fromJSON(needs.postgres-lanes.outputs.compatibility) }}
+        include: ${{ fromJSON(needs.gate.outputs.mutation) }}
+    env:
+      MIX_ENV: test
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+        id: toolchain
+      - uses: ./.github/actions/beam
+        with:
+          elixir: ${{ steps.toolchain.outputs.elixir }}
+          otp: ${{ steps.toolchain.outputs.otp }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-dependencies
+          path: ${{ runner.temp }}
+      - run: tar -xf "$RUNNER_TEMP/test-dependencies.tar"
+      - name: Exercise guard mutations
+        env:
+          MUTATION_BASE: ${{ needs.gate.outputs.mutation_base }}
+          SHARD_INDEX: ${{ matrix.index }}
+          SHARD_TOTAL: ${{ matrix.total }}
+        run: |
+          scope=(--matrix)
+          if [[ -n "$MUTATION_BASE" ]] && git fetch --no-tags --quiet origin "$MUTATION_BASE"; then
+            scope=(--diff-base "$MUTATION_BASE")
+          elif [[ -n "$MUTATION_BASE" ]]; then
+            echo 'Could not read the common mutation base.' >&2
+            exit 1
+          fi
+          scripts/ci/with-test-progress.sh scripts/run-mutation-gates.py "${scope[@]}" --internal-shard "$SHARD_INDEX" "$SHARD_TOTAL"
+
+  compatibility:
+    needs: gate
+    name: Dependencies ${{ matrix.label }} / PostgreSQL ${{ matrix.pg_major }} / ${{ matrix.proof }}
+    runs-on: ubuntu-24.04
+    # Green run 46744801424: slowest integration and analysis slice 13m05s including shared setup.
+    timeout-minutes: 27
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        include: ${{ fromJSON(needs.gate.outputs.compatibility) }}
     env:
       EXPECTED_PG_MAJOR: ${{ matrix.pg_major }}
       MIX_ENV: test
@@ -138,23 +212,14 @@ jobs:
           elixir: ${{ steps.toolchain.outputs.elixir }}
           otp: ${{ steps.toolchain.outputs.otp }}
 
-      - name: Fetch and assert dependency versions
+      - name: Fetch the admitted lock
         env:
           LOCKFILE: ${{ matrix.lockfile }}
-          ASH_REQUIREMENT: ${{ matrix.ash_requirement }}
-          REPLICANT_REQUIREMENT: ${{ matrix.replicant_requirement }}
-          ONETIME_REQUIREMENT: ${{ matrix.onetime_requirement }}
         run: |
           if [[ "$LOCKFILE" != 'mix.lock' ]]; then
             cp "$LOCKFILE" mix.lock
           fi
           mix deps.get --check-locked
-          mix deps ash
-          mix deps replicant
-          mix deps ash_onetime
-          scripts/assert-dependency-version.sh ash "$ASH_REQUIREMENT"
-          scripts/assert-dependency-version.sh replicant "$REPLICANT_REQUIREMENT"
-          scripts/assert-dependency-version.sh ash_onetime "$ONETIME_REQUIREMENT"
 
       - run: mix deps.compile
 
@@ -166,31 +231,23 @@ jobs:
       - run: mix compile --warnings-as-errors
         id: compile
 
-      - run: elixir --version
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-      - run: scripts/test-release-checkers.sh
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-      - run: scripts/assert-release-contract.sh
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-
-      - name: Dependency hygiene
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-        run: mix deps.audit
-
       - name: Check migration and resource snapshot drift
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && matrix.proof == 'live' }}
         run: scripts/test-migration-drift-gate.sh
 
+      - run: scripts/test-release-checkers.sh --runtime
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && matrix.proof == 'live' }}
+
       - name: Full live suite
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && matrix.proof == 'live' }}
         run: scripts/run-structural-tests.sh --include integration
 
       - name: Explicit integration discovery
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && matrix.proof == 'integration' }}
         run: scripts/run-structural-tests.sh test/integration --include integration
 
       - run: mix dialyzer
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && matrix.proof == 'integration' }}
       - name: Remove PostgreSQL
         if: always()
         uses: ./.github/actions/postgres
@@ -198,13 +255,13 @@ jobs:
           mode: stop
 
   performance:
-    needs: postgres-lanes
+    needs: gate
     name: Measured performance bounds
     runs-on: ubuntu-24.04
-    # Green run 44208487858: Measured performance bounds 3m14s.
-    timeout-minutes: 7
+    # Green run 46855409943: Measured performance bounds 3m56s.
+    timeout-minutes: 8
     env:
-      EXPECTED_PG_MAJOR: ${{ needs.postgres-lanes.outputs.engine_major }}
+      EXPECTED_PG_MAJOR: ${{ needs.gate.outputs.engine_major }}
       MIX_ENV: test
       # Throwaway fixture password, never an external service credential.
       ASH_REPLICANT_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test
@@ -245,18 +302,19 @@ jobs:
           mode: stop
 
   decoder-sources:
-    needs: postgres-lanes
+    needs: gate
     name: Plugin decoders / PostgreSQL ${{ matrix.pg_major }}
     runs-on: ubuntu-24.04
-    # Green run 45895179176: slowest plugin decoder cell 3m26s.
-    timeout-minutes: 7
+    # Green run 46855409943: slowest plugin decoder cell 3m59s.
+    timeout-minutes: 8
     strategy:
       fail-fast: false
+      max-parallel: 5
       matrix:
-        include: ${{ fromJSON(needs.postgres-lanes.outputs.decoder) }}
+        include: ${{ fromJSON(needs.gate.outputs.decoder) }}
     env:
       EXPECTED_PG_SOURCE_MAJOR: ${{ matrix.pg_major }}
-      EXPECTED_PG_MAJOR: ${{ needs.postgres-lanes.outputs.engine_major }}
+      EXPECTED_PG_MAJOR: ${{ needs.gate.outputs.engine_major }}
       MIX_ENV: test
       # Job-level so ecto.create/migrate see the destination too.
       # Throwaway fixture password, never an external service credential.
@@ -320,14 +378,15 @@ jobs:
           port: '5433'
 
   fresh-consumer:
-    needs: [postgres-lanes, release-artifact]
+    needs: [gate, release-artifact]
     name: Fresh tarball consumer
     runs-on: ubuntu-24.04
-    timeout-minutes: 90 # no green run yet
+    # Green run 46769375230: Fresh tarball consumer 4m41s.
+    timeout-minutes: 10
     permissions:
       contents: read
     env:
-      EXPECTED_PG_MAJOR: ${{ needs.postgres-lanes.outputs.engine_major }}
+      EXPECTED_PG_MAJOR: ${{ needs.gate.outputs.engine_major }}
       MIX_ENV: dev
       # Throwaway fixture password, never an external service credential.
       ASH_REPLICANT_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test
@@ -362,9 +421,11 @@ jobs:
           mode: stop
 
   release-artifact:
+    needs: gate
     name: Selector-free docs and package
     runs-on: ubuntu-24.04
-    timeout-minutes: 90 # no green run yet
+    # Green run 46744801424: Selector-free docs and package 3m49s.
+    timeout-minutes: 8
     env:
       MIX_ENV: dev
 

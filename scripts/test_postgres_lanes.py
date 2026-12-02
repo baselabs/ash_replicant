@@ -77,11 +77,20 @@ class PostgresLanesTest(unittest.TestCase):
              for lane in self.lanes if "decoder-source" in lane["roles"]],
         )
         self.assertEqual(data["checks"], sorted(set(data["checks"])))
-        for row in data["compatibility"]:
+        self.assertEqual(
+            data["compatibility_proofs"],
+            [dict(row, proof=proof) for row in data["compatibility"]
+             for proof in ("live", "integration")],
+        )
+        for row in data["compatibility_proofs"]:
             self.assertIn(
-                "qualification / Dependencies " + row["label"] + " / PostgreSQL " + row["pg_major"],
+                f"qualification / Dependencies {row['label']} / PostgreSQL "
+                f"{row['pg_major']} / {row['proof']}",
                 data["checks"],
             )
+        self.assertEqual(data["mutation"], [dict(index=index, total=8) for index in range(1, 9)])
+        for row in data["mutation"]:
+            self.assertIn(f"qualification / Guard mutations / shard {row['index']}", data["checks"])
 
     def test_currently_supported_sources_are_qualified(self):
         result = self.read()
@@ -116,7 +125,7 @@ class PostgresLanesTest(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         records = [line.split("=", 1) for line in output.read_text().splitlines()]
         self.assertEqual([key for key, _value in records],
-                         ["engine_major", "compatibility", "decoder", "checks"])
+                         ["engine_major", "compatibility_proofs", "decoder", "mutation", "checks"])
         for key, value in records:
             if key == "engine_major":
                 self.assertEqual(value, expected[key])

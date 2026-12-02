@@ -28,9 +28,8 @@ defmodule AshReplicant.ReleaseContractSelfTest do
   @publish ".github/workflows/publish.yml"
   @quick ".github/workflows/quick.yml"
   @inventory "scripts/qualification-jobs.json"
-  @fail_late "${{ !cancelled() && steps.compile.outcome == 'success' }}"
-  @check_success "${{ !cancelled() && steps.check.outcome == 'success' }}"
-  @mix_check "mix check --except ex_unit"
+  @live_proof "${{ !cancelled() && steps.compile.outcome == 'success' && matrix.proof == 'live' }}"
+  @integration_proof "${{ !cancelled() && steps.compile.outcome == 'success' && matrix.proof == 'integration' }}"
   @report_if "${{ !cancelled() && steps.runtime.outcome == 'success' }}"
   @publish_owner_condition "contains(fromJSON('[\"corepay\",\"palermo-git\"]'), github.actor) && contains(fromJSON('[\"corepay\",\"palermo-git\"]'), github.triggering_actor)"
 
@@ -39,14 +38,22 @@ defmodule AshReplicant.ReleaseContractSelfTest do
   mix ecto.migrate
   """
 
-  # Mirrors assert_release_contract.exs's @mutation_gates_run byte-for-byte;
-  # qualification.yml and both contract scripts move together.
-  @mutation_gates_run """
+  @mutation_base ~S"""
   if git fetch --no-tags --quiet origin main; then
-    scripts/run-mutation-gates.py --diff-base FETCH_HEAD
-  else
-    scripts/run-mutation-gates.py
+    sha="$(git rev-parse --verify FETCH_HEAD)"
+    printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
   fi
+  """
+
+  @mutation_gates_run ~S"""
+  scope=(--matrix)
+  if [[ -n "$MUTATION_BASE" ]] && git fetch --no-tags --quiet origin "$MUTATION_BASE"; then
+    scope=(--diff-base "$MUTATION_BASE")
+  elif [[ -n "$MUTATION_BASE" ]]; then
+    echo 'Could not read the common mutation base.' >&2
+    exit 1
+  fi
+  scripts/ci/with-test-progress.sh scripts/run-mutation-gates.py "${scope[@]}" --internal-shard "$SHARD_INDEX" "$SHARD_TOTAL"
   """
 
   @command_status_guards [
@@ -86,32 +93,38 @@ defmodule AshReplicant.ReleaseContractSelfTest do
   ]
 
   @job_commands %{
-    "postgres-lanes" => [
+    "gate" => [
       "scripts/ci/postgres-lanes.sh",
-      "python3 -B -m unittest discover -s scripts -p 'test_postgres_lanes.py'"
+      "scripts/ci/check-source.sh",
+      "scripts/test-release-contract.sh",
+      "scripts/test-prepush.sh",
+      "python3 -B -m unittest discover -v -s scripts -p 'test_qualify.py'",
+      "scripts/run-mutation-gates.py --self-test",
+      String.trim(@mutation_base)
     ],
-    "no-database" => [
+    "test-build" => [
       "mix deps.get --check-locked",
       "mix deps.compile",
-      @mix_check,
-      "elixir --version",
-      "scripts/test-prepush.sh",
-      "scripts/test-release-checkers.sh",
-      "scripts/test-release-contract.sh",
-      "python3 -B -m unittest discover -s scripts -p 'test_qualify.py'",
-      "scripts/audit-fixtures.sh",
-      "env -u ASH_REPLICANT_TEST_URL scripts/run-structural-tests.sh --allow-excluded --exclude integration",
+      ~s(tar -cf "$RUNNER_TEMP/test-dependencies.tar" deps _build/test)
+    ],
+    "mutations" => [
+      ~s(tar -xf "$RUNNER_TEMP/test-dependencies.tar"),
       String.trim(@mutation_gates_run)
+    ],
+    "no-database" => [
+      ~s(tar -xf "$RUNNER_TEMP/test-dependencies.tar"),
+      "mix compile --warnings-as-errors",
+      "mix spark.formatter --extensions AshReplicant.Resource --check",
+      "mix spark.cheat_sheets --check",
+      "scripts/test-release-checkers.sh --runtime",
+      "env -u ASH_REPLICANT_TEST_URL scripts/run-structural-tests.sh --allow-excluded --exclude integration"
     ],
     "compatibility" => [
       "mix deps.compile",
-      "mix compile --warnings-as-errors",
-      "elixir --version",
-      "scripts/test-release-checkers.sh",
-      "scripts/assert-release-contract.sh",
-      "mix deps.audit",
       String.trim(@create_database),
+      "mix compile --warnings-as-errors",
       "scripts/test-migration-drift-gate.sh",
+      "scripts/test-release-checkers.sh --runtime",
       "scripts/run-structural-tests.sh --include integration",
       "scripts/run-structural-tests.sh test/integration --include integration",
       "mix dialyzer"
@@ -121,6 +134,13 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       "mix compile --warnings-as-errors",
       String.trim(@create_database),
       "scripts/run-structural-tests.sh test/integration/performance_bounds_test.exs --include integration"
+    ],
+    "decoder-sources" => [
+      "mix deps.get --check-locked",
+      "mix deps.compile",
+      "mix compile --warnings-as-errors",
+      String.trim(@create_database),
+      "scripts/run-structural-tests.sh test/integration/decoder_admission_test.exs"
     ],
     "fresh-consumer" => [
       "mix deps.get --check-locked",
@@ -326,7 +346,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     replace_once!(
       "scripts/test-release-checkers.sh",
-      "python3 -B -m unittest discover -s scripts -p 'test_postgres_lanes.py' >/dev/null",
+      "python3 -B -m unittest discover -v -s scripts -p 'test_postgres_lanes.py'",
       "true"
     )
 
@@ -381,7 +401,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     replace_once!(
       @workflow,
-      "jobs:\n  postgres-lanes:",
+      "jobs:\n  gate:",
       """
       jobs:
         harmless-environment-key:
@@ -391,7 +411,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
           steps:
             - run: echo harmless
 
-        postgres-lanes:
+        gate:
       """
       |> String.trim_trailing()
     )
@@ -568,8 +588,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
         step = "      - uses: #{@hex_action}\n"
         mutate_job!(job, step, step <> "        continue-on-error: #{value}\n")
       else
-        command =
-          if job == "postgres-lanes", do: "scripts/ci/postgres-lanes.sh", else: "mix deps.compile"
+        command = @job_commands |> Map.fetch!(job) |> hd()
 
         mutate_run_step!(job, command, fn step ->
           String.trim_trailing(step) <> "\n        continue-on-error: #{value}\n"
@@ -608,69 +627,60 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       assert_invalid!()
     end
 
-    for {job, gate, id, success} <- [
-          {"no-database", @mix_check, "check", @check_success},
-          {"compatibility", "mix compile --warnings-as-errors", "compile", @fail_late}
-        ] do
-      for replacement <- ["", "        id: other_gate\n", "        id: false\n"] do
-        prepare_fixture()
-
-        mutate_run_step!(job, gate, fn step ->
-          replace_once(step, "        id: #{id}\n", replacement)
-        end)
-
-        assert_invalid!()
-      end
-
-      checks =
-        @job_commands[job]
-        |> Enum.drop_while(&(&1 != gate))
-        |> Enum.drop(1)
-        |> Enum.reject(&(&1 == String.trim(@create_database)))
-
-      for command <- checks do
-        for replacement <- [
-              "",
-              "        if: false\n",
-              "        if: ${{ always() }}\n",
-              "        if: ${{ !cancelled() && steps.other_gate.outcome == 'success' }}\n"
-            ] do
-          prepare_fixture()
-
-          mutate_run_step!(job, command, fn step ->
-            replace_once(step, "        if: #{success}\n", replacement)
-          end)
-
-          assert_invalid!()
-        end
-
-        prepare_fixture()
-        mutate_run_step!(job, command, &(String.trim_trailing(&1) <> "\n        id: check\n"))
-        assert_invalid!()
-      end
-
-      for command <- ["mix deps.compile", gate] do
-        prepare_fixture()
-
-        mutate_run_step!(job, command, fn step ->
-          String.trim_trailing(step) <> "\n        if: #{success}\n"
-        end)
-
-        assert_invalid!()
-      end
-
+    for replacement <- ["", "        id: other_gate\n", "        id: false\n"] do
       prepare_fixture()
 
-      mutate_run_step!(
-        job,
-        "mix deps.compile",
-        &(String.trim_trailing(&1) <> "\n        id: #{id}\n")
-      )
+      mutate_run_step!("compatibility", "mix compile --warnings-as-errors", fn step ->
+        replace_once(step, "        id: compile\n", replacement)
+      end)
 
       assert_invalid!()
     end
 
-    for job <- ["no-database", "compatibility"],
+    for {command, condition} <- [
+          {"scripts/test-migration-drift-gate.sh", @live_proof},
+          {"scripts/test-release-checkers.sh --runtime", @live_proof},
+          {"scripts/run-structural-tests.sh --include integration", @live_proof},
+          {"scripts/run-structural-tests.sh test/integration --include integration",
+           @integration_proof},
+          {"mix dialyzer", @integration_proof}
+        ],
+        replacement <- [
+          "",
+          "        if: false\n",
+          "        if: ${{ always() }}\n",
+          "        if: ${{ !cancelled() && steps.other_gate.outcome == 'success' }}\n"
+        ] do
+      prepare_fixture()
+
+      mutate_run_step!("compatibility", command, fn step ->
+        replace_once(step, "        if: #{condition}\n", replacement)
+      end)
+
+      assert_invalid!()
+    end
+
+    for command <- ["mix deps.compile", "mix compile --warnings-as-errors"] do
+      prepare_fixture()
+
+      mutate_run_step!("compatibility", command, fn step ->
+        String.trim_trailing(step) <> "\n        if: #{@live_proof}\n"
+      end)
+
+      assert_invalid!()
+    end
+
+    prepare_fixture()
+
+    mutate_run_step!(
+      "compatibility",
+      "mix deps.compile",
+      &(String.trim_trailing(&1) <> "\n        id: compile\n")
+    )
+
+    assert_invalid!()
+
+    for job <- ["gate", "mutations", "no-database", "compatibility"],
         command <- @job_commands[job],
         value <- ["true", "false", "${{ true }}"] do
       prepare_fixture()
@@ -722,12 +732,24 @@ defmodule AshReplicant.ReleaseContractSelfTest do
            "      checks: ${{ steps.lanes.outputs.other }}\n"},
           {"    outputs:\n      checks:\n" <>
              "        description: Expected qualification check inventory\n" <>
-             "        value: ${{ jobs.postgres-lanes.outputs.checks }}\n", ""},
-          {"        value: ${{ jobs.postgres-lanes.outputs.checks }}\n",
-           "        value: ${{ jobs.postgres-lanes.outputs.other }}\n"}
+             "        value: ${{ jobs.gate.outputs.checks }}\n", ""},
+          {"        value: ${{ jobs.gate.outputs.checks }}\n",
+           "        value: ${{ jobs.gate.outputs.other }}\n"}
         ] do
       prepare_fixture()
       replace_once!(@workflow, old, replacement)
+      assert_invalid!()
+    end
+
+    for {path, job, old, changed} <- [
+          {@quick, "quick", "    needs: gate\n", ""},
+          {@quick, "gate", "scripts/ci/check-source.sh", "true"},
+          {@workflow, "release-artifact", "    needs: gate\n", ""},
+          {@workflow, "mutations", "      fail-fast: false\n", "      fail-fast: true\n"},
+          {@workflow, "mutations", "      max-parallel: 8\n", "      max-parallel: 30\n"}
+        ] do
+      prepare_fixture()
+      mutate_job!(job, old, changed, path)
       assert_invalid!()
     end
 
@@ -787,7 +809,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     for {old, replacement} <- [
           {"scripts/test-fresh-consumer.sh", "true"},
-          {"    needs: [postgres-lanes, release-artifact]", "    needs: postgres-lanes"},
+          {"    needs: [gate, release-artifact]", "    needs: gate"},
           {"          name: hex-hexpm-ash_replicant", "          name: other-artifact"},
           {~s("$RUNNER_TEMP/qualified-hex/package.tar"), ~s("$RUNNER_TEMP/rebuilt.tar")},
           {"    permissions:\n      contents: read", "    permissions:\n      contents: write"},
@@ -1012,18 +1034,21 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
   defp ci_requirement_probes do
     jobs = [
-      {@workflow, "postgres-lanes", 90},
-      {@workflow, "no-database", 77},
-      {@workflow, "compatibility", 37},
-      {@workflow, "performance", 7},
-      {@workflow, "decoder-sources", 7},
-      {@workflow, "release-artifact", 90},
-      {@workflow, "fresh-consumer", 90},
+      {@workflow, "gate", 24},
+      {@workflow, "test-build", 6},
+      {@workflow, "no-database", 11},
+      {@workflow, "mutations", 42},
+      {@workflow, "compatibility", 27},
+      {@workflow, "performance", 8},
+      {@workflow, "decoder-sources", 8},
+      {@workflow, "release-artifact", 8},
+      {@workflow, "fresh-consumer", 10},
       {@landing, "qualified", 5},
       {@publish, "upload", 90},
       {@publish, "read-back", 90},
       {@drift, "report", 24},
-      {@quick, "quick", 17}
+      {@quick, "gate", 11},
+      {@quick, "quick", 29}
     ]
 
     for {workflow, job, timeout} <- jobs do
@@ -1066,7 +1091,14 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       mutate_job!(job, "persist-credentials: false", "persist-credentials: true", workflow)
       assert_invalid!()
 
-      if workflow == @workflow and job not in ["postgres-lanes", "release-artifact"] do
+      if workflow == @workflow and
+           job in [
+             "test-build",
+             "compatibility",
+             "performance",
+             "decoder-sources",
+             "fresh-consumer"
+           ] do
         prepare_fixture()
         mutate_job!(job, "mix deps.get --check-locked", "mix deps.get", workflow)
         assert_invalid!()
@@ -1253,7 +1285,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
           "      - run: #{command}\n        continue-on-error: true\n"
         ] do
       prepare_fixture()
-      mutate_run_step!("no-database", command, fn _step -> replacement end)
+      mutate_run_step!("gate", command, fn _step -> replacement end)
       assert_invalid!()
     end
 
@@ -1278,7 +1310,13 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     assert_invalid!()
 
     prepare_fixture()
-    swap_run_commands!("no-database", "mix deps.compile", @mix_check)
+
+    swap_run_commands!(
+      "no-database",
+      "mix compile --warnings-as-errors",
+      "mix spark.cheat_sheets --check"
+    )
+
     assert_invalid!()
   end
 
@@ -1317,26 +1355,6 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     mutate_job!(
       "compatibility",
-      "          mix deps ash\n",
-      ""
-    )
-
-    assert_invalid!()
-
-    prepare_fixture()
-
-    mutate_job!(
-      "compatibility",
-      "          mix deps replicant\n",
-      ""
-    )
-
-    assert_invalid!()
-
-    prepare_fixture()
-
-    mutate_job!(
-      "compatibility",
       "          LOCKFILE: ${{ matrix.lockfile }}\n",
       "          LOCKFILE: ${{ matrix.lockfile }}\n          ASH_REPLICANT_ASH_VERSION: latest\n"
     )
@@ -1355,26 +1373,6 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       assert_invalid!()
     end
 
-    prepare_fixture()
-
-    mutate_job!(
-      "compatibility",
-      "          scripts/assert-dependency-version.sh ash \"$ASH_REQUIREMENT\"\n",
-      "          :\n"
-    )
-
-    assert_invalid!()
-
-    prepare_fixture()
-
-    mutate_job!(
-      "compatibility",
-      "          scripts/assert-dependency-version.sh replicant \"$REPLICANT_REQUIREMENT\"\n",
-      "          :\n"
-    )
-
-    assert_invalid!()
-
     for command <- [
           "scripts/assert-dependency-version.sh --newest ash \"$ASH_REQUIREMENT\"",
           "scripts/assert-dependency-version.sh --newest replicant \"$REPLICANT_REQUIREMENT\"",
@@ -1389,8 +1387,8 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
       mutate_job!(
         "compatibility",
-        "          mix deps ash\n",
-        "          mix deps ash\n          #{command}\n"
+        "          mix deps.get --check-locked\n",
+        "          mix deps.get --check-locked\n          #{command}\n"
       )
 
       assert_invalid!()
@@ -1537,7 +1535,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
         ] do
       prepare_fixture()
 
-      mutate_run_step!("no-database", "scripts/test-release-contract.sh", fn _step ->
+      mutate_run_step!("gate", "scripts/test-release-contract.sh", fn _step ->
         replacement
       end)
 
@@ -1563,8 +1561,8 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     mutate_job!(
       "no-database",
-      "    needs: postgres-lanes\n",
-      "    needs: disabled-prerequisite\n"
+      "    needs: [gate, test-build]\n",
+      "    needs: test-build\n"
     )
 
     assert_invalid!()
@@ -1577,7 +1575,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     replace_once!(
       @workflow,
-      "include: ${{ fromJSON(needs.postgres-lanes.outputs.compatibility) }}",
+      "include: ${{ fromJSON(needs.gate.outputs.compatibility) }}",
       "include: []"
     )
 
@@ -2185,6 +2183,8 @@ defmodule AshReplicant.ReleaseContractSelfTest do
           @beam,
           @toolchain,
           "scripts/ci/postgres-lanes.sh",
+          "scripts/ci/check-source.sh",
+          "scripts/ci/with-test-progress.sh",
           "scripts/test_postgres_lanes.py",
           "test/support/pglogical.dockerfile",
           "scripts/qualify.py",

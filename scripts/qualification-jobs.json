@@ -1,7 +1,8 @@
 [
+  "qualification / Edit-computable gate",
   "qualification / Fresh tarball consumer",
+  "qualification / Locked test dependency build",
   "qualification / Measured performance bounds",
   "qualification / No-database tests",
-  "qualification / PostgreSQL lanes",
   "qualification / Selector-free docs and package"
 ]

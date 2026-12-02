@@ -12,6 +12,14 @@ defmodule AshReplicant.StructuralFormatter do
   def init(_options), do: {:ok, @initial}
 
   @impl true
+  def handle_cast({:test_started, %ExUnit.Test{module: module, name: name, state: nil}}, counts) do
+    if path = System.get_env("ASH_REPLICANT_TEST_PROGRESS") do
+      File.write!(path, "TEST: #{module} :: #{name}\n", [:append])
+    end
+
+    {:noreply, counts}
+  end
+
   def handle_cast({:test_finished, %ExUnit.Test{state: nil}}, counts) do
     {:noreply, increment(counts, :passed)}
   end

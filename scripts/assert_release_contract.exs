@@ -19,8 +19,8 @@ defmodule AshReplicant.ReleaseContract do
   alias Jason.DecodeError
   alias YamlElixir.ParsingError
 
-  @fail_late "${{ !cancelled() && steps.compile.outcome == 'success' }}"
-  @check_success "${{ !cancelled() && steps.check.outcome == 'success' }}"
+  @live_proof "${{ !cancelled() && steps.compile.outcome == 'success' && matrix.proof == 'live' }}"
+  @integration_proof "${{ !cancelled() && steps.compile.outcome == 'success' && matrix.proof == 'integration' }}"
   @report_if "${{ !cancelled() && steps.runtime.outcome == 'success' }}"
   @immutable_action ~r/\A[^@\s]+@[0-9a-f]{40}\z/
   @postgres_action "./.github/actions/postgres"
@@ -224,12 +224,6 @@ defmodule AshReplicant.ReleaseContract do
     cp "$LOCKFILE" mix.lock
   fi
   mix deps.get --check-locked
-  mix deps ash
-  mix deps replicant
-  mix deps ash_onetime
-  scripts/assert-dependency-version.sh ash "$ASH_REQUIREMENT"
-  scripts/assert-dependency-version.sh replicant "$REPLICANT_REQUIREMENT"
-  scripts/assert-dependency-version.sh ash_onetime "$ONETIME_REQUIREMENT"
   """
 
   @drift_refusal ~S"""
@@ -282,15 +276,29 @@ defmodule AshReplicant.ReleaseContract do
   mix ecto.migrate
   """
 
-  # New candidate refs have no prior push head. Fetch main;
-  # an unavailable base or an evidence-machinery diff runs the full matrix.
-  @mutation_gates_run """
+  @mutation_base ~S"""
   if git fetch --no-tags --quiet origin main; then
-    scripts/run-mutation-gates.py --diff-base FETCH_HEAD
-  else
-    scripts/run-mutation-gates.py
+    sha="$(git rev-parse --verify FETCH_HEAD)"
+    printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
   fi
   """
+
+  @mutation_gates_run ~S"""
+  scope=(--matrix)
+  if [[ -n "$MUTATION_BASE" ]] && git fetch --no-tags --quiet origin "$MUTATION_BASE"; then
+    scope=(--diff-base "$MUTATION_BASE")
+  elif [[ -n "$MUTATION_BASE" ]]; then
+    echo 'Could not read the common mutation base.' >&2
+    exit 1
+  fi
+  scripts/ci/with-test-progress.sh scripts/run-mutation-gates.py "${scope[@]}" --internal-shard "$SHARD_INDEX" "$SHARD_TOTAL"
+  """
+
+  @test_env %{"MIX_ENV" => "test", "MIX_OS_CONCURRENCY_LOCK" => "0"}
+  @restore_test_dependencies [
+    {:uses, @download_artifact, %{"name" => "test-dependencies", "path" => "${{ runner.temp }}"}},
+    {:run, ~s(tar -xf "$RUNNER_TEMP/test-dependencies.tar")}
+  ]
 
   @command_status_guards [
     {"scripts/with-release-runtime.sh",
@@ -329,12 +337,11 @@ defmodule AshReplicant.ReleaseContract do
   ]
 
   @job_env %{
-    "postgres-lanes" => nil,
-    "no-database" => %{
-      "MIX_ENV" => "test",
-      "MIX_OS_CONCURRENCY_LOCK" => "0",
-      "EXPECTED_PG_MAJOR" => "${{ needs.postgres-lanes.outputs.engine_major }}"
-    },
+    "gate" => @test_env,
+    "test-build" => @test_env,
+    "mutations" => @test_env,
+    "no-database" =>
+      Map.put(@test_env, "EXPECTED_PG_MAJOR", "${{ needs.gate.outputs.engine_major }}"),
     "compatibility" => %{
       "EXPECTED_PG_MAJOR" => "${{ matrix.pg_major }}",
       "MIX_ENV" => "test",
@@ -345,12 +352,12 @@ defmodule AshReplicant.ReleaseContract do
     },
     "release-artifact" => %{"MIX_ENV" => "dev"},
     "fresh-consumer" => %{
-      "EXPECTED_PG_MAJOR" => "${{ needs.postgres-lanes.outputs.engine_major }}",
+      "EXPECTED_PG_MAJOR" => "${{ needs.gate.outputs.engine_major }}",
       "MIX_ENV" => "dev",
       "ASH_REPLICANT_TEST_URL" => "postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test"
     },
     "performance" => %{
-      "EXPECTED_PG_MAJOR" => "${{ needs.postgres-lanes.outputs.engine_major }}",
+      "EXPECTED_PG_MAJOR" => "${{ needs.gate.outputs.engine_major }}",
       "MIX_ENV" => "test",
       "ASH_REPLICANT_TEST_URL" =>
         "postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test",
@@ -358,7 +365,7 @@ defmodule AshReplicant.ReleaseContract do
     },
     "decoder-sources" => %{
       "EXPECTED_PG_SOURCE_MAJOR" => "${{ matrix.pg_major }}",
-      "EXPECTED_PG_MAJOR" => "${{ needs.postgres-lanes.outputs.engine_major }}",
+      "EXPECTED_PG_MAJOR" => "${{ needs.gate.outputs.engine_major }}",
       "MIX_ENV" => "test",
       "ASH_REPLICANT_TEST_URL" =>
         "postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test",
@@ -368,68 +375,113 @@ defmodule AshReplicant.ReleaseContract do
   }
 
   @job_keys %{
-    "postgres-lanes" => ~w(name outputs runs-on steps timeout-minutes),
-    "no-database" => ~w(env name permissions runs-on steps timeout-minutes needs),
-    "compatibility" => ~w(env name runs-on steps strategy timeout-minutes needs),
-    "release-artifact" => ~w(env name runs-on steps timeout-minutes),
-    "fresh-consumer" => ~w(env name permissions runs-on steps timeout-minutes needs),
-    "performance" => ~w(env name runs-on steps timeout-minutes needs),
-    "decoder-sources" => ~w(env name runs-on steps strategy timeout-minutes needs)
+    "gate" => ~w(env name outputs runs-on steps timeout-minutes),
+    "test-build" => ~w(env name needs runs-on steps timeout-minutes),
+    "mutations" => ~w(env name needs runs-on steps strategy timeout-minutes),
+    "no-database" => ~w(env name needs runs-on steps timeout-minutes),
+    "compatibility" => ~w(env name needs runs-on steps strategy timeout-minutes),
+    "release-artifact" => ~w(env name needs runs-on steps timeout-minutes),
+    "fresh-consumer" => ~w(env name needs permissions runs-on steps timeout-minutes),
+    "performance" => ~w(env name needs runs-on steps timeout-minutes),
+    "decoder-sources" => ~w(env name needs runs-on steps strategy timeout-minutes)
+  }
+
+  @job_needs %{
+    "test-build" => "gate",
+    "mutations" => ["gate", "test-build"],
+    "no-database" => ["gate", "test-build"],
+    "compatibility" => "gate",
+    "release-artifact" => "gate",
+    "fresh-consumer" => ["gate", "release-artifact"],
+    "performance" => "gate",
+    "decoder-sources" => "gate"
+  }
+
+  @gate_outputs %{
+    "engine_major" => "${{ steps.lanes.outputs.engine_major }}",
+    "compatibility" => "${{ steps.lanes.outputs.compatibility_proofs }}",
+    "decoder" => "${{ steps.lanes.outputs.decoder }}",
+    "mutation" => "${{ steps.lanes.outputs.mutation }}",
+    "checks" => "${{ steps.lanes.outputs.checks }}",
+    "mutation_base" => "${{ steps.base.outputs.sha }}"
   }
 
   @job_steps %{
-    "postgres-lanes" => [
+    "gate" => [
       {:uses, @checkout, %{"persist-credentials" => false}},
       {:uses, @toolchain_action, :absent, %{"id" => "toolchain"}},
       {:uses, @beam_action, @runtime_inputs},
       {:run, "scripts/ci/postgres-lanes.sh", %{"id" => "lanes"}},
-      {:run, "python3 -B -m unittest discover -s scripts -p 'test_postgres_lanes.py'"}
+      {:run, "scripts/ci/check-source.sh"},
+      {:run, "scripts/test-release-contract.sh"},
+      {:run, "scripts/test-prepush.sh"},
+      {:run, "python3 -B -m unittest discover -v -s scripts -p 'test_qualify.py'"},
+      {:run, "scripts/run-mutation-gates.py --self-test"},
+      {:run, String.trim(@mutation_base), %{"id" => "base"}}
     ],
-    "no-database" => [
+    "test-build" => [
       {:uses, @checkout, %{"persist-credentials" => false}},
       {:uses, @toolchain_action, :absent, %{"id" => "toolchain"}},
       {:uses, @beam_action, @runtime_inputs},
       {:run, "mix deps.get --check-locked"},
       {:run, "mix deps.compile"},
-      {:run, "mix check --except ex_unit", %{"id" => "check"}},
-      {:run, "elixir --version", %{"if" => @check_success}},
-      {:run, "scripts/test-prepush.sh", %{"if" => @check_success}},
-      {:run, "scripts/test-release-checkers.sh", %{"if" => @check_success}},
-      {:run, "scripts/test-release-contract.sh", %{"if" => @check_success}},
-      {:run, "python3 -B -m unittest discover -s scripts -p 'test_qualify.py'",
-       %{"if" => @check_success}},
-      {:run, "scripts/audit-fixtures.sh", %{"if" => @check_success}},
-      {:run,
-       "env -u ASH_REPLICANT_TEST_URL scripts/run-structural-tests.sh --allow-excluded --exclude integration",
-       %{"if" => @check_success}},
-      {:run, String.trim(@mutation_gates_run), %{"if" => @check_success}}
+      {:run, ~s(tar -cf "$RUNNER_TEMP/test-dependencies.tar" deps _build/test)},
+      {:uses, "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+       %{
+         "name" => "test-dependencies",
+         "path" => "${{ runner.temp }}/test-dependencies.tar",
+         "if-no-files-found" => "error",
+         "retention-days" => 1
+       }}
     ],
+    "no-database" =>
+      [
+        {:uses, @checkout, %{"persist-credentials" => false}},
+        {:uses, @toolchain_action, :absent, %{"id" => "toolchain"}},
+        {:uses, @beam_action, @runtime_inputs}
+      ] ++
+        @restore_test_dependencies ++
+        [
+          {:run, "mix compile --warnings-as-errors"},
+          {:run, "mix spark.formatter --extensions AshReplicant.Resource --check"},
+          {:run, "mix spark.cheat_sheets --check"},
+          {:run, "scripts/test-release-checkers.sh --runtime"},
+          {:run,
+           "env -u ASH_REPLICANT_TEST_URL scripts/run-structural-tests.sh --allow-excluded --exclude integration"}
+        ],
+    "mutations" =>
+      [
+        {:uses, @checkout, %{"persist-credentials" => false}},
+        {:uses, @toolchain_action, :absent, %{"id" => "toolchain"}},
+        {:uses, @beam_action, @runtime_inputs}
+      ] ++
+        @restore_test_dependencies ++
+        [
+          {:run, String.trim(@mutation_gates_run),
+           %{
+             "env" => %{
+               "MUTATION_BASE" => "${{ needs.gate.outputs.mutation_base }}",
+               "SHARD_INDEX" => "${{ matrix.index }}",
+               "SHARD_TOTAL" => "${{ matrix.total }}"
+             }
+           }}
+        ],
     "compatibility" => [
       {:uses, @checkout, %{"persist-credentials" => false}},
       {:uses, @postgres_action, %{"image" => "${{ matrix.pg_image }}"}},
       {:uses, @toolchain_action, :absent, %{"id" => "toolchain"}},
       {:uses, @beam_action, @runtime_inputs},
       {:run, String.trim(@resolve_dependencies),
-       %{
-         "env" => %{
-           "LOCKFILE" => "${{ matrix.lockfile }}",
-           "ASH_REQUIREMENT" => "${{ matrix.ash_requirement }}",
-           "REPLICANT_REQUIREMENT" => "${{ matrix.replicant_requirement }}",
-           "ONETIME_REQUIREMENT" => "${{ matrix.onetime_requirement }}"
-         }
-       }},
+       %{"env" => %{"LOCKFILE" => "${{ matrix.lockfile }}"}}},
       {:run, "mix deps.compile"},
       {:run, String.trim(@create_database)},
       {:run, "mix compile --warnings-as-errors", %{"id" => "compile"}},
-      {:run, "elixir --version", %{"if" => @fail_late}},
-      {:run, "scripts/test-release-checkers.sh", %{"if" => @fail_late}},
-      {:run, "scripts/assert-release-contract.sh", %{"if" => @fail_late}},
-      {:run, "mix deps.audit", %{"if" => @fail_late}},
-      {:run, "scripts/test-migration-drift-gate.sh", %{"if" => @fail_late}},
-      {:run, "scripts/run-structural-tests.sh --include integration", %{"if" => @fail_late}},
+      {:run, "scripts/test-migration-drift-gate.sh", %{"if" => @live_proof}},
+      {:run, "scripts/test-release-checkers.sh --runtime", %{"if" => @live_proof}},
+      {:run, "scripts/run-structural-tests.sh --include integration", %{"if" => @live_proof}},
       {:run, "scripts/run-structural-tests.sh test/integration --include integration",
-       %{"if" => @fail_late}},
-      {:run, "mix dialyzer", %{"if" => @fail_late}},
+       %{"if" => @integration_proof}},
+      {:run, "mix dialyzer", %{"if" => @integration_proof}},
       {:uses, @postgres_action, %{"mode" => "stop"}, %{"if" => "always()"}}
     ],
     "performance" => [
@@ -676,11 +728,13 @@ defmodule AshReplicant.ReleaseContract do
     assert_drift_report(drift, root)
     assert_workflow_runners(root)
     assert_ci_sources(root)
-    assert_postgres(root)
-    assert_qualification_inventory(root, workflow)
+    declarations = postgres_declarations(root)
+    assert_postgres(root, declarations)
+    assert_qualification_inventory(declarations, workflow)
     assert_runtime(workflow, root)
     assert_jobs(workflow)
-    assert_compatibility(workflow)
+    assert_matrices(workflow)
+    assert_quick_gate(root)
     assert_mix_contract(root)
     assert_replicant_contract(root)
     assert_checker_wiring(root)
@@ -791,7 +845,7 @@ defmodule AshReplicant.ReleaseContract do
       |> String.split("\n")
       |> Enum.count(
         &(String.trim(&1) ==
-            "python3 -B -m unittest discover -s scripts -p 'test_postgres_lanes.py' >/dev/null")
+            "python3 -B -m unittest discover -v -s scripts -p 'test_postgres_lanes.py'")
       )
 
     assert(lanes_count == 1, "PostgreSQL lane checker wiring is incomplete")
@@ -880,7 +934,7 @@ defmodule AshReplicant.ReleaseContract do
           "outputs" => %{
             "checks" => %{
               "description" => "Expected qualification check inventory",
-              "value" => "${{ jobs.postgres-lanes.outputs.checks }}"
+              "value" => "${{ jobs.gate.outputs.checks }}"
             }
           }
         }
@@ -1195,10 +1249,7 @@ defmodule AshReplicant.ReleaseContract do
 
     if {Path.basename(path), name} in [
          {"publish.yml", "upload"},
-         {"publish.yml", "read-back"},
-         {"qualification.yml", "postgres-lanes"},
-         {"qualification.yml", "release-artifact"},
-         {"qualification.yml", "fresh-consumer"}
+         {"publish.yml", "read-back"}
        ] do
       assert(
         timeout == 90 and
@@ -1217,7 +1268,7 @@ defmodule AshReplicant.ReleaseContract do
         expected = if measured < 150, do: 5, else: div(2 * measured + 59, 60)
 
         assert(
-          run in ~w(44208487858 44214414813 44224060553 44227674373 44554148819 44572306314 44736595182 44738538737 44765244702 44884720928 45895179176 46153848356) and
+          run in ~w(44208487858 44214414813 44224060553 44227674373 44554148819 44572306314 44736595182 44738538737 44765244702 44884720928 45895179176 46153848356 46744801424 46769375230 46831173211 46855409943 46882679330) and
             measured > 0 and measured <= 2700 and is_integer(timeout) and timeout <= 90 and
             timeout == expected,
           "CI timeout must follow its slowest measured green run and infra's 5-minute floor"
@@ -1302,13 +1353,11 @@ defmodule AshReplicant.ReleaseContract do
     Jason.decode!(output)
   end
 
-  defp assert_postgres(root) do
+  defp assert_postgres(root, declarations) do
     assert(
       not File.exists?(Path.join(root, ".github/dependency-lanes.json")),
       "CI dependency lanes must derive from Mix declarations"
     )
-
-    declarations = postgres_declarations(root)
 
     assert(
       declarations["compatibility"]
@@ -1401,20 +1450,21 @@ defmodule AshReplicant.ReleaseContract do
     end
   end
 
-  defp assert_qualification_inventory(root, workflow) do
-    declarations = postgres_declarations(root)
-
+  defp assert_qualification_inventory(declarations, workflow) do
     expected =
       workflow
       |> Map.fetch!("jobs")
       |> Enum.flat_map(fn {_id, job} ->
         rows =
           case get_in(job, ["strategy", "matrix", "include"]) do
-            "${{ fromJSON(needs.postgres-lanes.outputs.compatibility) }}" ->
-              declarations["compatibility"]
+            "${{ fromJSON(needs.gate.outputs.compatibility) }}" ->
+              declarations["compatibility_proofs"]
 
-            "${{ fromJSON(needs.postgres-lanes.outputs.decoder) }}" ->
+            "${{ fromJSON(needs.gate.outputs.decoder) }}" ->
               declarations["decoder"]
+
+            "${{ fromJSON(needs.gate.outputs.mutation) }}" ->
+              declarations["mutation"]
 
             nil ->
               [%{}]
@@ -1693,35 +1743,13 @@ defmodule AshReplicant.ReleaseContract do
       assert(job["runs-on"] == "ubuntu-24.04", "CI release runner is invalid")
       assert(job["env"] == @job_env[name], "CI release job environment is invalid")
 
-      if name in [
-           "no-database",
-           "compatibility",
-           "performance",
-           "decoder-sources"
-         ] do
-        assert(job["needs"] == "postgres-lanes", "database lanes must use the declaration job")
+      assert(job["needs"] == @job_needs[name], "qualification prerequisites are invalid")
+
+      if name == "gate" do
+        assert(job["outputs"] == @gate_outputs, "qualification gate outputs are invalid")
       end
 
       if name == "fresh-consumer" do
-        assert(
-          job["needs"] == ["postgres-lanes", "release-artifact"],
-          "fresh consumer needs the qualified Hex archive"
-        )
-      end
-
-      if name == "postgres-lanes" do
-        assert(
-          job["outputs"] == %{
-            "engine_major" => "${{ steps.lanes.outputs.engine_major }}",
-            "compatibility" => "${{ steps.lanes.outputs.compatibility }}",
-            "decoder" => "${{ steps.lanes.outputs.decoder }}",
-            "checks" => "${{ steps.lanes.outputs.checks }}"
-          },
-          "PostgreSQL lane outputs are invalid"
-        )
-      end
-
-      if name in ["no-database", "fresh-consumer"] do
         assert(
           job["permissions"] == %{"contents" => "read"},
           "qualification job must keep read-only contents"
@@ -1765,15 +1793,40 @@ defmodule AshReplicant.ReleaseContract do
 
   defp step_signature(_step), do: fail("CI release step is invalid")
 
-  defp assert_compatibility(workflow) do
-    job = get_in(workflow, ["jobs", "compatibility"]) || fail("CI compatibility job is missing")
+  defp assert_matrices(workflow) do
+    for {job, output, parallel} <- [
+          {"compatibility", "compatibility", 12},
+          {"decoder-sources", "decoder", 5},
+          {"mutations", "mutation", 8}
+        ] do
+      assert(
+        get_in(workflow, ["jobs", job, "strategy"]) == %{
+          "fail-fast" => false,
+          "max-parallel" => parallel,
+          "matrix" => %{"include" => "${{ fromJSON(needs.gate.outputs.#{output}) }}"}
+        },
+        "qualification matrix is invalid"
+      )
+    end
+  end
+
+  defp assert_quick_gate(root) do
+    jobs =
+      root
+      |> Path.join(".github/workflows/quick.yml")
+      |> YamlElixir.read_from_file!()
+      |> Map.fetch!("jobs")
+
+    gate = jobs["gate"]
 
     assert(
-      job["strategy"] == %{
-        "fail-fast" => false,
-        "matrix" => %{"include" => "${{ fromJSON(needs.postgres-lanes.outputs.compatibility) }}"}
-      },
-      "CI Ash compatibility matrix is invalid"
+      Enum.sort(Map.keys(jobs)) == ["gate", "quick"] and
+        jobs["quick"]["needs"] == "gate" and
+        Enum.sort(Map.keys(gate)) == @job_keys["gate"] and
+        gate["env"] == @test_env and
+        gate["outputs"] == Map.take(@gate_outputs, ["engine_major", "decoder"]) and
+        Enum.map(gate["steps"], &step_signature/1) == Enum.take(@job_steps["gate"], 5),
+      "Quick must pass the same source gate before building or testing"
     )
   end
 

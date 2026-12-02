@@ -173,15 +173,12 @@ Never push `main` directly. Workflow and release-script changes go to the infras
 The [compatibility guide](documentation/topics/about/compatibility.md) owns the
 supported runtime, dependency requirements, and current locks.
 
-Quick and the no-database qualification job install the exact runtime, fetch with
-`mix deps.get --check-locked`, and run `mix check --except ex_unit`. This gate checks
-compilation with warnings as errors, Mix and Spark formatting, strict Credo, Sobelow,
-docs with warnings as errors, REUSE, and both dependency audit feeds. The structural
-test runner still owns test selection and failure output. Dialyzer runs in each
-compatibility job, and release qualification builds and verifies the package. The
-`fresh-consumer` job consumes the qualified tarball and runs fresh resolution, both audits,
-compile with warnings as errors, docs, migrations, and a live CDC smoke against its own
-logical-WAL platform engine.
+Quick and qualification run the same source gate before product builds or services.
+The gate checks formatting, lint, committed locks and package metadata using the pinned
+runtime. Qualification also runs the source-checker self-tests in the gate. See
+[CONTRIBUTING.md](CONTRIBUTING.md#development-workflow) for the proof graph and commands.
+The `fresh-consumer` job consumes the qualified tarball and exercises a fresh installation
+with its own logical-WAL platform engine.
 The consumer's `deps.audit --path` runs from the dev repository root, where `mix_audit`
 is declared; Hex's audit runs inside the consumer. The retired local `prepush.sh` route
 authorizes no build or test on the owner's Mac or build box; CI runs its collector self-tests.
@@ -206,7 +203,7 @@ CI rather than the build box.
 server with password authentication, waits for TCP readiness, and logs and removes it on
 every exit. `.github/postgres-lanes.json` declares compatibility majors and source roles;
 `scripts/ci/postgres-lanes.sh` alone expands those declarations into matrices and the
-qualification inventory in the BEAM-equipped `postgres-lanes` job. The reusable workflow
+qualification inventory in the BEAM-equipped gate. The reusable workflow
 passes that inventory to the runtime-free `qualified` job as `EXPECTED_CHECKS`;
 the verdict never runs the lane reader. Dependency-range cells derived from `mix.exs`,
 performance, consumers, drift reporting, and decoder destinations run the engine.
@@ -224,7 +221,8 @@ an Elixir, build-suffix or full OTP mismatch through `--installed`, and installs
 the shared publication action's pinned `hex-version` file.
 The wrapper and checkout config use the same reader; package requirements stay in `mix.exs`.
 Job timeouts follow infra's binding CI requirements linked below. Each job's comment
-names its slowest measured green run and duration. An unmeasured job uses
+names its slowest measured green run and duration. Split jobs cite the predecessor steps
+and budgeted setup until they have their own green measurement. An unmeasured job uses
 `90 # no green run yet` until its first green run. No workflow runs repository code from a pull
 request; a maintainer qualifies a fork's change through `kci/<commit>`.
 
@@ -276,7 +274,7 @@ Make the change, commit with named paths, and use the route in [Build and test](
 bump (`scripts/bump-version.sh`) is an ordinary commit and lands the same way.
 
 Push the work branch to run `.github/workflows/quick.yml` and read its result once it finishes.
-A newer push cancels the older run. Quick checks locked dependencies and runs `mix check`
+A newer push cancels the older run. Quick passes the source gate and runs the compile, Spark and docs checks
 before selecting covering tests. It runs changed tests and tests that cover changed, deleted
 or renamed library modules and the direct dependents of changed library files. Changes to
 the build, test fixtures, migrations, PostgreSQL substrate or Quick itself select the whole

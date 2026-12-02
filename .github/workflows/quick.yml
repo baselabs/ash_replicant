@@ -21,10 +21,38 @@ defaults:
     shell: bash
 
 jobs:
-  quick:
+  gate:
+    name: Edit-computable gate
     runs-on: ubuntu-24.04
-    # Green run 46153848356: quick 8m29s.
-    timeout-minutes: 17
+    # Green run 46831173211: checkout, runtime and combined mix check 5m02s (includes product build).
+    timeout-minutes: 11
+    env:
+      MIX_ENV: test
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
+    outputs:
+      engine_major: ${{ steps.lanes.outputs.engine_major }}
+      decoder: ${{ steps.lanes.outputs.decoder }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+        id: toolchain
+      - uses: ./.github/actions/beam
+        with:
+          elixir: ${{ steps.toolchain.outputs.elixir }}
+          otp: ${{ steps.toolchain.outputs.otp }}
+      - name: Validate PostgreSQL declarations
+        id: lanes
+        run: scripts/ci/postgres-lanes.sh
+      - name: Check format, dependency locks, lint and release declarations
+        run: scripts/ci/check-source.sh
+
+  quick:
+    needs: gate
+    runs-on: ubuntu-24.04
+    # Green run 46831173211: quick 14m23s including source checks now in the gate.
+    timeout-minutes: 29
     env:
       MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
       MIX_ENV: test
@@ -45,7 +73,10 @@ jobs:
           otp: ${{ steps.toolchain.outputs.otp }}
 
       - run: mix deps.get --check-locked
-      - run: mix check --except ex_unit
+      - run: mix compile --warnings-as-errors
+      - run: mix spark.formatter --extensions AshReplicant.Resource --check
+      - run: mix spark.cheat_sheets --check
+      - run: MIX_ENV=dev mix docs --warnings-as-errors
 
       - name: Select the tests that cover this branch
         id: select
@@ -83,11 +114,6 @@ jobs:
             echo "performance=${performance[*]}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Read the declared PostgreSQL lanes
-        if: steps.select.outputs.tests != ''
-        id: lanes
-        run: scripts/ci/postgres-lanes.sh
-
       - name: Start the pinned destination engine
         if: steps.select.outputs.tests != ''
         uses: ./.github/actions/postgres
@@ -102,7 +128,7 @@ jobs:
       - name: Run unit and integration tests
         if: steps.select.outputs.ordinary != ''
         env:
-          EXPECTED_PG_MAJOR: ${{ steps.lanes.outputs.engine_major }}
+          EXPECTED_PG_MAJOR: ${{ needs.gate.outputs.engine_major }}
           TESTS: ${{ steps.select.outputs.ordinary }}
         run: |
           files=()
@@ -113,8 +139,8 @@ jobs:
         if: steps.select.outputs.decoder != ''
         id: plugins
         env:
-          DECODER_MATRIX: ${{ steps.lanes.outputs.decoder }}
-          EXPECTED_PG_MAJOR: ${{ steps.lanes.outputs.engine_major }}
+          DECODER_MATRIX: ${{ needs.gate.outputs.decoder }}
+          EXPECTED_PG_MAJOR: ${{ needs.gate.outputs.engine_major }}
         run: |
           base=$(jq -er --arg major "$EXPECTED_PG_MAJOR" '.[] | select(.pg_major == $major) | .base' <<< "$DECODER_MATRIX")
           docker build -f test/support/pglogical.dockerfile --build-arg "BASE=$base" \
@@ -134,8 +160,8 @@ jobs:
       - name: Run decoder delivery tests
         if: steps.plugins.outputs.image != ''
         env:
-          EXPECTED_PG_MAJOR: ${{ steps.lanes.outputs.engine_major }}
-          EXPECTED_PG_SOURCE_MAJOR: ${{ steps.lanes.outputs.engine_major }}
+          EXPECTED_PG_MAJOR: ${{ needs.gate.outputs.engine_major }}
+          EXPECTED_PG_SOURCE_MAJOR: ${{ needs.gate.outputs.engine_major }}
           # Throwaway fixture password, matching qualification.
           ASH_REPLICANT_DECODER_SOURCE_URL: postgres://postgres:postgres@127.0.0.1:5433/ash_replicant_test
           TESTS: ${{ steps.select.outputs.decoder }}
@@ -146,23 +172,12 @@ jobs:
       - name: Run performance sentinels separately
         if: steps.select.outputs.performance != ''
         env:
-          EXPECTED_PG_MAJOR: ${{ steps.lanes.outputs.engine_major }}
+          EXPECTED_PG_MAJOR: ${{ needs.gate.outputs.engine_major }}
           ASH_REPLICANT_PERFORMANCE: "1"
           TESTS: ${{ steps.select.outputs.performance }}
         run: |
           read -ra files <<< "$TESTS"
           scripts/run-structural-tests.sh --only performance "${files[@]}"
-
-      # The structural runner keeps its raw output on failure; show it so a red run is
-      # diagnosed from its own log.
-      - name: Show the preserved test output
-        if: failure()
-        run: |
-          shopt -s nullglob
-          for log in /tmp/ash-replicant-structural-failure.*.log; do
-            echo "== $log"
-            tail -n 300 "$log"
-          done
 
       - name: Remove the decoder source
         if: always() && steps.plugins.outputs.image != ''

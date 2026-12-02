@@ -41,32 +41,28 @@ SHA to a `kci/` ref beforehand.
 2. Make your changes with clear, descriptive commit messages.
 3. Commit and qualify the covering checks through the CI-only route above. The commands
    below describe the CI gates; they do not authorize a local build or test.
-   The retired local `scripts/prepush.sh` route is not qualification; CI runs its
-   collector self-tests and every gate directly:
+   Quick and qualification start with the edit-computable gate. It checks the PostgreSQL
+   declarations and runs the same source checks before starting product builds or services.
 
 ```bash
-scripts/with-release-runtime.sh mix check --except ex_unit
-env -u ASH_REPLICANT_TEST_URL \
-  scripts/with-release-runtime.sh scripts/run-structural-tests.sh \
-    --allow-excluded --exclude integration
-scripts/with-release-runtime.sh mix dialyzer
-scripts/with-release-runtime.sh mix hex.build
-scripts/with-release-runtime.sh scripts/run-mutation-gates.py
+scripts/with-release-runtime.sh scripts/ci/check-source.sh
 ```
 
-`mix check` runs compilation with warnings as errors, Mix and Spark formatting,
-strict Credo, Sobelow, docs with warnings as errors, REUSE, and the `deps.audit`
-alias that checks unused locks and both advisory feeds. CI runs the structural test
-commands separately and runs Dialyzer against each compatibility lock.
+The source checks cover Mix format, strict Credo, Sobelow, REUSE, committed dependency
+locks, unused dependencies, both advisory feeds, fixture hygiene, and the release and
+package declarations. Qualification also exercises the source checkers in the gate.
 
-An uncontrolled background error fails the structural runner even when all
-assertions pass. Failure output includes only source file locations from the
-checked-out project or dependencies, exception classes, and authored test names;
-raw messages remain in the runner's private capture.
+The build proofs check warnings-as-errors compilation, Spark formatting and generated
+cheat sheets, migration and resource snapshot drift, rendered docs, Dialyzer, and the
+package archives. Each lock and PostgreSQL combination has separate live-suite and
+integration discovery plus Dialyzer jobs. The no-database tests and guard mutations share
+one locked dependency build for the candidate run.
 
-Database migration and its dependent live checks run only after successful
-database creation and migration. The no-database scripts and structural tests
-require a green `mix check` step. Independent qualification jobs continue.
+The structural test runner prints each authored test name as it starts. An uncontrolled
+background error fails the run even when assertions pass. Failure output includes source
+file locations, exception classes, and test names. Raw messages stay in the runner's
+private capture.
+
 Each CI job owns its PostgreSQL container. A fresh consumer creates and removes its own
 throwaway database on that server; it never borrows another project's machine or service.
 The `fresh-consumer` qualification job downloads the qualified tarball and runs the full
@@ -76,7 +72,7 @@ The `deps.audit --path` call runs from the repository's dev environment, where
 `mix_audit` is declared; Hex's audit runs inside the consumer. Publication verifies the
 served package and docs against those qualified bytes.
 
-The last command is the data-boundary guard-mutation gate (ADR-0003): it
+The data-boundary guard-mutation suite (ADR-0003)
 removes one production guard or reorders one notifier guard after its first
 effect at a time in an isolated temporary copy of the project, and requires
 the named no-database focused test to go red for the property-specific reason.
@@ -87,16 +83,11 @@ the live `_build` as their warm cache, so a concurrent `mix compile`,
 `mix format`, or open editor save in the same checkout fails the run with
 `live_tree_mutated` or `baseline` classes that say more about the
 concurrency than about the guards.
-CI's no-database job scopes it to the candidate diff: it fetches `main`,
-then passes `--diff-base FETCH_HEAD`. Only the
-cells whose guard file or named test changed run. The scoping fails safe to
-the FULL matrix — a diff touching the evidence machinery
-(the runner's `FULL_MATRIX_PREFIXES`/`FULL_MATRIX_FILES` set: `scripts/`,
-`config/`, `test/support/`, `priv/`, `.github/`, `mix.exs`, `mix.lock`,
-`.tool-versions`, the test helper) or an unavailable base runs everything.
-Every `--diff-base` path still runs the runner's own self-test battery first. Its `--self-test` mode runs only the runner's
-fixture/sentinel battery (including the path-scoping scenarios), and
-`--cells <prefix>` runs a subset while iterating on one guard family.
+The gate selects one immutable base commit for the eight mutation shards and runs the
+runner's self-tests once. Each shard takes a disjoint round-robin slice of the cells
+selected by the candidate diff. An unavailable base or a change to evidence machinery
+selects the full matrix. The runner's `--self-test` and `--cells <prefix>` modes exercise
+the runner or a focused guard family independently.
 The runner deletes inherited Mix build/dependency path overrides and handles
 SIGINT/SIGTERM by stopping the active child process group before scratch cleanup.
 
@@ -108,7 +99,7 @@ The proof jobs live in `.github/workflows/qualification.yml`, called only by
 `ubuntu-24.04`. Qualification runs once per `kci/<commit>` push, with no path
 or tag filters. No workflow runs repository code from a pull request. A fork's
 change is qualified when a maintainer lands it through a `kci/<commit>` branch.
-The BEAM-equipped `postgres-lanes` job derives the expected proofs once and exposes
+The BEAM-equipped gate derives the expected proofs once and exposes
 them through the reusable workflow's `checks` output. The runtime-free `qualified`
 job reads that output as `EXPECTED_CHECKS`, compares it with the run's complete job
 inventory, and requires every expected proof to finish successfully. `main` moves

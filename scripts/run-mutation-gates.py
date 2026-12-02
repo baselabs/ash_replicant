@@ -2546,6 +2546,7 @@ def run_gates(config, cells, label="mutation-gates"):
         marker = config.get("baseline_required_output")
         seen_runs = set()
         for cell in cells:
+            cell_id = cell["id"]
             for run in cell["runs"]:
                 key = tuple(run.get("cmd") or config["test_command"](run["file"]))
                 if key in seen_runs:
@@ -2558,18 +2559,19 @@ def run_gates(config, cells, label="mutation-gates"):
                 # retry keeps a load transient from failing the battery;
                 # a real regression fails twice. The RED proof after
                 # mutation is NEVER retried.
-                code, out = run_test(workspace, config, run, "baseline")
+                code, out = run_test(workspace, config, run, cell_id)
                 if code != 0:
-                    print(f"{label}: baseline retry (load transient)")
-                    code, out = run_test(workspace, config, run, "baseline-retry")
+                    print(f"{label}: baseline retry {cell_id} (load transient)")
+                    code, out = run_test(workspace, config, run, cell_id)
                 if code != 0:
-                    raise StructuralFailure("baseline", BASELINE_TEST_FAILED)
+                    raise StructuralFailure(cell_id, BASELINE_TEST_FAILED)
                 if marker and marker.encode() not in out:
-                    raise StructuralFailure("baseline", BASELINE_MARKER_MISSING)
+                    raise StructuralFailure(cell_id, BASELINE_MARKER_MISSING)
         print(f"{label}: baseline PASS ({len(seen_runs)} selectors)")
 
         for cell in cells:
             cell_id = cell["id"]
+            print(f"{label}: RUN {cell_id}")
             rel = cell["file"]
             path = os.path.join(workspace.project, rel)
             try:
@@ -2680,6 +2682,13 @@ def repo_root():
 
 
 def real_config():
+    formatter = []
+    if os.environ.get("ASH_REPLICANT_TEST_PROGRESS"):
+        # Keep the original failure fingerprints in the private capture.
+        formatter = [
+            "--formatter", "ExUnit.CLIFormatter",
+            "--formatter", "AshReplicant.StructuralFormatter",
+        ]
     return {
         "root": repo_root(),
         "git_tracked": True,
@@ -2699,7 +2708,7 @@ def real_config():
         "compile_timeout": 1800,
         "test_timeout": 900,
         "require_full_inventory": True,
-        "test_command": lambda file: ["mix", "test", file, "--no-compile"],
+        "test_command": lambda file: ["mix", "test", file, "--no-compile"] + formatter,
     }
 
 
@@ -3049,7 +3058,7 @@ def self_test():
     # even when each shard would inherit a single cell.
     sharding_ok = True
     matrix_order = [cell["id"] for cell in MATRIX]
-    for total in (2, 3, 5):
+    for total in (2, 3, 5, 8):
         slices = [shard_cells(MATRIX, index, total) for index in range(1, total + 1)]
         union_ids = [cell["id"] for shard in slices for cell in shard]
         disjoint = len(union_ids) == len(set(union_ids))
@@ -3131,7 +3140,7 @@ sys.exit(1)
             base, SRC_DEFAULT, COMPILE_DEFAULT, transient_test, [fixture_cell()]
         )
         code, out = run_fixture(config_path)
-        ok = code == 0 and "baseline retry (load transient)" in out
+        ok = code == 0 and "baseline retry fixture.guard (load transient)" in out
         checks.append(("baseline-retry-transient", ok))
         print(f"{label}: {'PASS' if ok else 'FAIL'} baseline-retry-transient")
 
@@ -3206,12 +3215,12 @@ sys.exit(1)
     scenario(
         "baseline-failure",
         SRC_DEFAULT, COMPILE_DEFAULT, TEST_BASELINE_FAILS, [fixture_cell()],
-        1, ["FAIL baseline baseline_test_failed"],
+        1, ["FAIL fixture.guard baseline_test_failed"],
     )
     scenario(
         "baseline-marker-missing",
         SRC_DEFAULT, COMPILE_DEFAULT, TEST_NO_MARKER, [fixture_cell()],
-        1, ["FAIL baseline baseline_marker_missing"],
+        1, ["FAIL fixture.guard baseline_marker_missing"],
     )
     scenario(
         "mutant-stays-green",
@@ -3247,7 +3256,7 @@ sys.exit(1)
             code, out = run_fixture(config_path)
             normal_descendant_ok = (
                 code == 1
-                and "FAIL baseline descendant_leak" in out
+                and "FAIL fixture.guard descendant_leak" in out
                 and os.path.isfile(normal_pid_file)
             )
             if normal_descendant_ok:

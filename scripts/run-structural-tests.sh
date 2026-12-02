@@ -166,8 +166,13 @@ if [[ "$performance_excluded" -eq 1 || "$decoder_source_excluded" -eq 1 ]] && [[
   allow_excluded="--allow-excluded"
 fi
 
+test_command=(mix test "${mix_args[@]}" --formatter AshReplicant.StructuralFormatter)
 test_exit=0
-mix test "${mix_args[@]}" --formatter AshReplicant.StructuralFormatter >"$raw_output" 2>&1 || test_exit=$?
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  scripts/ci/with-test-progress.sh --capture "$raw_output" "${test_command[@]}" || test_exit=$?
+else
+  "${test_command[@]}" >"$raw_output" 2>&1 || test_exit=$?
+fi
 
 result_exit=0
 scripts/assert-exunit-output.sh "$raw_output" ${allow_excluded:+"$allow_excluded"} || result_exit=$?

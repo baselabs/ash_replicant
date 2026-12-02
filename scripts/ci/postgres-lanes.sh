@@ -82,6 +82,11 @@ try:
         dict(current, label='current-lock-pg' + lane['major'], pg_major=lane['major'], pg_image=lane['image'])
         for lane in lanes if 'compatibility' in lane['roles']
     ]
+    compatibility_proofs = [
+        dict(row, proof=proof) for row in compatibility for proof in ('live', 'integration')
+    ]
+    mutation_shards = 8
+    mutation = [dict(index=index, total=mutation_shards) for index in range(1, mutation_shards + 1)]
     decoder = [
         dict(pg_major=lane['major'], base=lane['image'])
         for lane in lanes if 'decoder-source' in lane['roles']
@@ -92,11 +97,13 @@ try:
     if not isinstance(checks, list) or not checks or any(not isinstance(name, str) for name in checks):
         refuse()
     checks += ['qualification / Dependencies ' + row['label'] + ' / PostgreSQL ' + row['pg_major']
-               for row in compatibility]
+               + ' / ' + row['proof'] for row in compatibility_proofs]
+    checks += ['qualification / Guard mutations / shard ' + str(row['index']) for row in mutation]
     checks += ['qualification / Plugin decoders / PostgreSQL ' + row['pg_major'] for row in decoder]
     if len(set(checks)) != len(checks):
         refuse()
-    result = dict(engine_major=engine_major, compatibility=compatibility, decoder=decoder, checks=sorted(checks))
+    result = dict(engine_major=engine_major, compatibility=compatibility, decoder=decoder,
+                  compatibility_proofs=compatibility_proofs, mutation=mutation, checks=sorted(checks))
     print(json.dumps(result, separators=(',', ':')))
 except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
     sys.exit('PostgreSQL declarations are invalid')
@@ -105,7 +112,7 @@ PYTHON
 if [[ "$mode" == --json ]]; then
   printf '%s\n' "$result"
 else
-  for key in engine_major compatibility decoder checks; do
+  for key in engine_major compatibility_proofs decoder mutation checks; do
     value="$(jq -c --arg key "$key" '.[$key]' <<< "$result")"
     if [[ "$key" == engine_major ]]; then value="$(jq -r '.engine_major' <<< "$result")"; fi
     printf '%s=%s\n' "$key" "$value" >> "${GITHUB_OUTPUT:?}"
