@@ -5,7 +5,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
 # Match upgrade_checkpoint_test.exs: the real consumer inherits the root lock.
-fixture="$(mktemp -d "${RUNNER_TEMP:?}/ash-replicant-upgrade-audit.XXXXXX")"
+fixture="$(mktemp -d "${TMPDIR:-/tmp}/ash-replicant-upgrade-audit.XXXXXX")"
 trap 'rm -rf "$fixture"' EXIT
 cp -R test/fixtures/upgrade_0_4_app/. "$fixture/"
 cp mix.lock "$fixture/mix.lock"
