@@ -12,7 +12,7 @@ fi
 if ! result="$(
   MIX_ENV="${MIX_ENV:-dev}" mix run --no-start --no-compile --no-deps-check -e '
     Code.require_file("scripts/test_release_contract.exs")
-  ' 2>&1
+  ' -- "$@" 2>&1
 )"; then
   printf '%s\n' "$result" >&2
   echo "release contract self-tests failed" >&2

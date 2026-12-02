@@ -96,7 +96,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     "gate" => [
       "scripts/ci/postgres-lanes.sh",
       "scripts/ci/check-source.sh",
-      "scripts/test-release-contract.sh",
+      "scripts/test-release-contract.sh --source",
       "scripts/test-prepush.sh",
       "python3 -B -m unittest discover -v -s scripts -p 'test_qualify.py'",
       "scripts/run-mutation-gates.py --self-test",
@@ -114,6 +114,8 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     "no-database" => [
       ~s(tar -xf "$RUNNER_TEMP/test-dependencies.tar"),
       "mix compile --warnings-as-errors",
+      "scripts/assert-release-contract.sh --build",
+      "scripts/test-release-contract.sh --build",
       "mix spark.formatter --extensions AshReplicant.Resource --check",
       "mix spark.cheat_sheets --check",
       "scripts/test-release-checkers.sh --runtime",
@@ -296,9 +298,32 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       ]
   end
 
-  def run do
+  def run(args) do
     Process.put({__MODULE__, :checks}, 0)
 
+    case args do
+      [] ->
+        source_probes()
+        prepare_fixture()
+        assert_valid!(:build)
+        b1_compilation_probe()
+
+      ["--source"] ->
+        source_probes()
+
+      ["--build"] ->
+        b1_compilation_probe()
+
+      _other ->
+        raise ArgumentError, "usage: test-release-contract.sh [--source|--build]"
+    end
+
+    IO.puts("release contract self-tests: PASS (#{Process.get({__MODULE__, :checks})} checks)")
+  after
+    File.rm_rf!(@fixture_root)
+  end
+
+  defp source_probes do
     with_env("ASH_REPLICANT_REPLICANT_VERSION", nil, fn ->
       valid_fixture_probes()
       action_probes()
@@ -325,10 +350,6 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       census_contract_probes()
       upgrade_contract_probes()
     end)
-
-    IO.puts("release contract self-tests: PASS (#{Process.get({__MODULE__, :checks})} checks)")
-  after
-    File.rm_rf!(@fixture_root)
   end
 
   defp checker_wiring_probes do
@@ -744,6 +765,8 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     for {path, job, old, changed} <- [
           {@quick, "quick", "    needs: gate\n", ""},
           {@quick, "gate", "scripts/ci/check-source.sh", "true"},
+          {@quick, "quick", "scripts/assert-release-contract.sh --build", "true"},
+          {@quick, "quick", "scripts/test-release-contract.sh --build", "true"},
           {@workflow, "release-artifact", "    needs: gate\n", ""},
           {@workflow, "mutations", "      fail-fast: false\n", "      fail-fast: true\n"},
           {@workflow, "mutations", "      max-parallel: 8\n", "      max-parallel: 30\n"}
@@ -1274,7 +1297,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       end)
     end)
 
-    command = "scripts/test-release-contract.sh"
+    command = "scripts/test-release-contract.sh --source"
 
     for replacement <- [
           "      - run: |\n          if false; then\n            #{command}\n          fi\n",
@@ -1529,13 +1552,13 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     assert_invalid!()
 
     for replacement <- [
-          "      - run: scripts/test-release-contract.sh\n        shell: echo {0}\n",
-          "      - run: scripts/test-release-contract.sh\n        continue-on-error: ${{ true }}\n",
-          "      - run: scripts/test-release-contract.sh\n        env:\n          ASH_REPLICANT_ASH_VERSION: latest\n"
+          "      - run: scripts/test-release-contract.sh --source\n        shell: echo {0}\n",
+          "      - run: scripts/test-release-contract.sh --source\n        continue-on-error: ${{ true }}\n",
+          "      - run: scripts/test-release-contract.sh --source\n        env:\n          ASH_REPLICANT_ASH_VERSION: latest\n"
         ] do
       prepare_fixture()
 
-      mutate_run_step!("gate", "scripts/test-release-contract.sh", fn _step ->
+      mutate_run_step!("gate", "scripts/test-release-contract.sh --source", fn _step ->
         replacement
       end)
 
@@ -1731,21 +1754,26 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     replace_once!(
       "documentation/topics/delivery/destination-boundary.md",
-      "%ActionRef{",
-      "%MissingActionRef{"
-    )
-
-    assert_invalid!()
-
-    prepare_fixture()
-
-    replace_once!(
-      "documentation/topics/delivery/destination-boundary.md",
       "<!-- ash-replicant-destination-participant-example:start -->",
       "<!-- destination participant example marker removed -->"
     )
 
     assert_invalid!()
+  end
+
+  defp b1_compilation_probe do
+    prepare_fixture()
+
+    replace_once!(
+      "documentation/topics/delivery/destination-boundary.md",
+      "%ActionRef{",
+      "%MissingActionRef{"
+    )
+
+    assert_invalid!(
+      :build,
+      "published destination participant example does not compile cleanly"
+    )
   end
 
   defp census_contract_probes do
@@ -2332,22 +2360,24 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     end
   end
 
-  defp assert_valid! do
+  defp assert_valid!(scope \\ :source) do
     Process.put({__MODULE__, :checks}, Process.get({__MODULE__, :checks}, 0) + 1)
-    ReleaseContract.run(@fixture_root)
+    ReleaseContract.run(@fixture_root, scope)
   end
 
-  defp assert_invalid! do
+  defp assert_invalid!(scope \\ :source, expected_message \\ nil) do
     Process.put({__MODULE__, :checks}, Process.get({__MODULE__, :checks}, 0) + 1)
 
     for path <- [@workflow, @landing, @publish, @drift] do
       YamlElixir.read_from_file!(fixture_path(path))
     end
 
-    ReleaseContract.run(@fixture_root)
+    ReleaseContract.run(@fixture_root, scope)
     raise "release contract checker accepted a negative fixture"
   rescue
-    ReleaseContractError -> :ok
+    error in ReleaseContractError ->
+      if expected_message && error.message != expected_message, do: reraise(error, __STACKTRACE__)
+      :ok
   end
 
   defp with_env(key, value, function) do
@@ -2373,4 +2403,4 @@ defmodule AshReplicant.ReleaseContractSelfTest do
   defp fixture_path(path), do: Path.join(@fixture_root, path)
 end
 
-AshReplicant.ReleaseContractSelfTest.run()
+AshReplicant.ReleaseContractSelfTest.run(System.argv())

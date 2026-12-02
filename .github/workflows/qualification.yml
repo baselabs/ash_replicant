@@ -56,7 +56,7 @@ jobs:
         run: scripts/ci/postgres-lanes.sh
       - name: Check format, dependency locks, lint and release declarations
         run: scripts/ci/check-source.sh
-      - run: scripts/test-release-contract.sh
+      - run: scripts/test-release-contract.sh --source
       - run: scripts/test-prepush.sh
       - run: python3 -B -m unittest discover -v -s scripts -p 'test_qualify.py'
       - run: scripts/run-mutation-gates.py --self-test
@@ -124,6 +124,8 @@ jobs:
           path: ${{ runner.temp }}
       - run: tar -xf "$RUNNER_TEMP/test-dependencies.tar"
       - run: mix compile --warnings-as-errors
+      - run: scripts/assert-release-contract.sh --build
+      - run: scripts/test-release-contract.sh --build
       - run: mix spark.formatter --extensions AshReplicant.Resource --check
       - run: mix spark.cheat_sheets --check
       - run: scripts/test-release-checkers.sh --runtime

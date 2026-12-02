@@ -53,10 +53,10 @@ locks, unused dependencies, both advisory feeds, fixture hygiene, and the releas
 package declarations. Qualification also exercises the source checkers in the gate.
 
 The build proofs check warnings-as-errors compilation, Spark formatting and generated
-cheat sheets, migration and resource snapshot drift, rendered docs, Dialyzer, and the
-package archives. Each lock and PostgreSQL combination has separate live-suite and
-integration discovery plus Dialyzer jobs. The no-database tests and guard mutations share
-one locked dependency build for the candidate run.
+cheat sheets, the compiled destination participant example, migration and resource
+snapshot drift, rendered docs, Dialyzer, and package archives. Each lock and PostgreSQL
+combination has separate live-suite and integration discovery plus Dialyzer jobs. The
+no-database tests and guard mutations share one locked dependency build for the candidate run.
 
 The structural test runner prints each authored test name as it starts. An uncontrolled
 background error fails the run even when assertions pass. Failure output includes source

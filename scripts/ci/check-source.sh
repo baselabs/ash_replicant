@@ -19,6 +19,7 @@ pipx run --spec 'reuse[charset-normalizer]==6.3.0' reuse lint -q
 # `mix run` prunes the Hex archive from the code path, so read the metadata that
 # `mix hex.build --unpack` writes instead of calling Hex's task module.
 package_dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ash-replicant-package.XXXXXX")"
+trap 'rm -rf -- "$package_dir"' EXIT
 env -u ASH_REPLICANT_ASH_VERSION -u ASH_REPLICANT_REPLICANT_VERSION -u ASH_REPLICANT_ONETIME_VERSION \
   mix hex.build --unpack --output "$package_dir/unpacked"
 elixir -e '
@@ -53,7 +54,8 @@ elixir -e '
   end
 ' "$package_dir/unpacked"
 rm -rf -- "$package_dir"
-scripts/assert-release-contract.sh
+trap - EXIT
+scripts/assert-release-contract.sh --source
 
 # Audit the three distinct locks once each. The compatibility matrix reuses
 # the current lock on several servers and uses these same selector values.
@@ -90,7 +92,7 @@ for label in exact-floors latest-compatible; do
       scripts/assert-dependency-version.sh "$package" "$requirement"
     done
     mix deps.compile --include-children mix_audit
-    scripts/assert-release-contract.sh
+    scripts/assert-release-contract.sh --lock
     mix deps.audit
   )
 done

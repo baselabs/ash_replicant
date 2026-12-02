@@ -6,10 +6,9 @@
 set -euo pipefail
 
 if [[ "${1:-}" == "--check" ]]; then
-  exec scripts/test-release-contract.sh
+  shift
+  exec scripts/test-release-contract.sh "$@"
 fi
-
-contract_root="${1:-.}"
 
 release_script="scripts/assert_release_contract.exs"
 
@@ -17,10 +16,9 @@ if ! validator_output="$(
   ASH_REPLICANT_RELEASE_CONTRACT_SCRIPT="$release_script" \
     mix run --no-start --no-compile --no-deps-check -e '
       Code.require_file(System.fetch_env!("ASH_REPLICANT_RELEASE_CONTRACT_SCRIPT"))
-      [root] = System.argv()
-      result = AshReplicant.ReleaseContract.run_cli(root)
+      result = AshReplicant.ReleaseContract.run_cli(System.argv())
       System.halt(if result == :ok, do: 0, else: 1)
-    ' -- "$contract_root" 2>&1
+    ' -- "$@" 2>&1
 )"; then
   printf '%s\n' "$validator_output" >&2
   echo "release contract validation failed" >&2

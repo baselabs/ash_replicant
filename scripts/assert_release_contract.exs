@@ -295,6 +295,13 @@ defmodule AshReplicant.ReleaseContract do
   """
 
   @test_env %{"MIX_ENV" => "test", "MIX_OS_CONCURRENCY_LOCK" => "0"}
+
+  @compiled_contract_steps [
+    "mix compile --warnings-as-errors",
+    "scripts/assert-release-contract.sh --build",
+    "scripts/test-release-contract.sh --build"
+  ]
+
   @restore_test_dependencies [
     {:uses, @download_artifact, %{"name" => "test-dependencies", "path" => "${{ runner.temp }}"}},
     {:run, ~s(tar -xf "$RUNNER_TEMP/test-dependencies.tar")}
@@ -413,7 +420,7 @@ defmodule AshReplicant.ReleaseContract do
       {:uses, @beam_action, @runtime_inputs},
       {:run, "scripts/ci/postgres-lanes.sh", %{"id" => "lanes"}},
       {:run, "scripts/ci/check-source.sh"},
-      {:run, "scripts/test-release-contract.sh"},
+      {:run, "scripts/test-release-contract.sh --source"},
       {:run, "scripts/test-prepush.sh"},
       {:run, "python3 -B -m unittest discover -v -s scripts -p 'test_qualify.py'"},
       {:run, "scripts/run-mutation-gates.py --self-test"},
@@ -441,8 +448,8 @@ defmodule AshReplicant.ReleaseContract do
         {:uses, @beam_action, @runtime_inputs}
       ] ++
         @restore_test_dependencies ++
+        Enum.map(@compiled_contract_steps, &{:run, &1}) ++
         [
-          {:run, "mix compile --warnings-as-errors"},
           {:run, "mix spark.formatter --extensions AshReplicant.Resource --check"},
           {:run, "mix spark.cheat_sheets --check"},
           {:run, "scripts/test-release-checkers.sh --runtime"},
@@ -710,11 +717,28 @@ defmodule AshReplicant.ReleaseContract do
     {"lib/mix/tasks/ash_replicant.upgrade.ex", "Checkpoint.check(plan.repo"}
   ]
 
-  # The exact package-inspection bytes the contract enforces on the workflow.
-  # The package-inspection self-test executes these bytes against staged
-  # fixtures (leak + clean), so the shipped predicate is proven to REJECT, not
-  # merely to exist as text.
-  def run(root) do
+  def run(root, scope \\ :all) do
+    case scope do
+      :all ->
+        assert_source_contract(root)
+        assert_build_contract(root)
+
+      :source ->
+        assert_source_contract(root)
+
+      :lock ->
+        assert_replicant_contract(root)
+
+      :build ->
+        assert_build_contract(root)
+    end
+
+    :ok
+  rescue
+    _error in [ParsingError, File.Error, DecodeError] -> fail("release contract input is invalid")
+  end
+
+  defp assert_source_contract(root) do
     workflow = YamlElixir.read_from_file!(Path.join(root, ".github/workflows/qualification.yml"))
     landing = YamlElixir.read_from_file!(Path.join(root, ".github/workflows/ci.yml"))
     drift = YamlElixir.read_from_file!(Path.join(root, ".github/workflows/drift-report.yml"))
@@ -726,12 +750,13 @@ defmodule AshReplicant.ReleaseContract do
     assert_hex_declaration(root)
     assert_qualification(workflow, root)
     assert_drift_report(drift, root)
+    assert_toolchain_actions(root)
+    assert_runtime_pins(root)
     assert_workflow_runners(root)
     assert_ci_sources(root)
     declarations = postgres_declarations(root)
     assert_postgres(root, declarations)
     assert_qualification_inventory(declarations, workflow)
-    assert_runtime(workflow, root)
     assert_jobs(workflow)
     assert_matrices(workflow)
     assert_quick_gate(root)
@@ -741,13 +766,16 @@ defmodule AshReplicant.ReleaseContract do
     assert_fresh_consumer(root)
     assert_docs(root)
     assert_b1_docs(root)
-    assert_b1_examples(root)
+    b1_example!(root)
     assert_no_b1_positive_contradictions(root)
     assert_census_contract(root)
     assert_upgrade_contract(root)
     assert_b5_absence_scans(root)
-  rescue
-    _error in [ParsingError, File.Error, DecodeError] -> fail("release contract input is invalid")
+  end
+
+  defp assert_build_contract(root) do
+    {source, path} = b1_example!(root)
+    compile_b1_example(source, path)
   end
 
   # U3/B5 (D6): the durable effect ledger stays ABSENT from lib/. The only
@@ -853,8 +881,23 @@ defmodule AshReplicant.ReleaseContract do
     _error in [File.Error] -> fail("release checker wiring input is invalid")
   end
 
-  def run_cli(root) do
-    run(root)
+  def run_cli(args) do
+    {scope, paths} =
+      case args do
+        ["--source" | paths] -> {:source, paths}
+        ["--lock" | paths] -> {:lock, paths}
+        ["--build" | paths] -> {:build, paths}
+        paths -> {:all, paths}
+      end
+
+    root =
+      case paths do
+        [] -> "."
+        [path] -> path
+        _ -> fail("usage: assert-release-contract.sh [--source|--lock|--build] [root]")
+      end
+
+    run(root, scope)
   rescue
     error in ReleaseContractError ->
       IO.puts(:stderr, error.message)
@@ -1036,7 +1079,6 @@ defmodule AshReplicant.ReleaseContract do
 
     source = File.read!(Path.join(root, ".github/workflows/drift-report.yml"))
     assert(not String.contains?(source, "secrets."), "drift report must not read any secret")
-    assert_runtime(workflow, root, %{"id" => "runtime"})
   end
 
   defp assert_publish(workflow) do
@@ -1210,7 +1252,7 @@ defmodule AshReplicant.ReleaseContract do
       workflow = YamlElixir.read_from_file!(path)
       assert_actions(workflow)
       controls = if Path.basename(path) == "drift-report.yml", do: %{"id" => "runtime"}, else: %{}
-      if Path.basename(path) != "publish.yml", do: assert_runtime(workflow, root, controls)
+      if Path.basename(path) != "publish.yml", do: assert_runtime(workflow, controls)
       source = File.read!(path)
 
       assert(
@@ -1500,9 +1542,7 @@ defmodule AshReplicant.ReleaseContract do
   end
 
   # Every installation consumes reader outputs and refuses an installed mismatch.
-  defp assert_runtime(workflow, root, controls \\ %{}) do
-    assert_toolchain_actions(root)
-    pinned_runtime(root)
+  defp assert_runtime(workflow, controls) do
     assert(not Map.has_key?(workflow, "env"), "CI runtime must come only from the reader")
 
     for {_name, job} <- Map.get(workflow, "jobs", %{}),
@@ -1618,7 +1658,7 @@ defmodule AshReplicant.ReleaseContract do
     )
   end
 
-  defp pinned_runtime(root) do
+  defp assert_runtime_pins(root) do
     {output, status} =
       System.cmd(
         Path.join(Path.expand(root), "scripts/toolchain.sh"),
@@ -1640,7 +1680,6 @@ defmodule AshReplicant.ReleaseContract do
     otp = Map.get(pins, "otp", "")
     assert(Regex.match?(~r/\A\d+\.\d+\.\d+-otp-\d+\z/, elixir), "Elixir pin must be exact")
     assert(Regex.match?(~r/\A\d+(\.\d+)+\z/, otp), "OTP pin must be exact")
-    {elixir |> String.split("-otp-") |> hd(), otp}
   end
 
   defp assert_actions(workflow) do
@@ -1818,6 +1857,8 @@ defmodule AshReplicant.ReleaseContract do
       |> Map.fetch!("jobs")
 
     gate = jobs["gate"]
+    compiled_steps = Enum.map(@compiled_contract_steps, &%{"run" => &1})
+    quick_steps = jobs["quick"]["steps"]
 
     assert(
       Enum.sort(Map.keys(jobs)) == ["gate", "quick"] and
@@ -1827,6 +1868,13 @@ defmodule AshReplicant.ReleaseContract do
         gate["outputs"] == Map.take(@gate_outputs, ["engine_major", "decoder"]) and
         Enum.map(gate["steps"], &step_signature/1) == Enum.take(@job_steps["gate"], 5),
       "Quick must pass the same source gate before building or testing"
+    )
+
+    assert(
+      quick_steps
+      |> Enum.chunk_every(length(compiled_steps), 1, :discard)
+      |> Enum.count(&(&1 == compiled_steps)) == 1,
+      "Quick must check the compiled release contract after building"
     )
   end
 
@@ -2158,7 +2206,7 @@ defmodule AshReplicant.ReleaseContract do
     end)
   end
 
-  defp assert_b1_examples(root) do
+  defp b1_example!(root) do
     path = "documentation/topics/delivery/destination-boundary.md"
 
     content = root |> Path.join(path) |> File.read!()
@@ -2172,7 +2220,7 @@ defmodule AshReplicant.ReleaseContract do
       )
 
     case Regex.scan(pattern, content, capture: :all_names) do
-      [[source]] -> compile_b1_example(source, path)
+      [[source]] -> {source, path}
       _matches -> fail("published destination participant example count is invalid")
     end
   end

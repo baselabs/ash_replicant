@@ -74,6 +74,8 @@ jobs:
 
       - run: mix deps.get --check-locked
       - run: mix compile --warnings-as-errors
+      - run: scripts/assert-release-contract.sh --build
+      - run: scripts/test-release-contract.sh --build
       - run: mix spark.formatter --extensions AshReplicant.Resource --check
       - run: mix spark.cheat_sheets --check
       - run: MIX_ENV=dev mix docs --warnings-as-errors
