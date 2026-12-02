@@ -13,11 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- Defer an unbound checkpoint verdict until the pipeline's first checkpoint bind commits.
-  A checkpoint that becomes unbound after that commit still counts as a census fault.
-
 ## [4.0.0] - 2026-12-02
 
 ### Added
@@ -32,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and resumes as the queue drains. Review the
   [Replicant 3.0 upgrade notes](https://hexdocs.pm/replicant/3.0.0/upgrade.html#migrate-backpressure-alerts)
   before migrating alert handlers, including handlers for the disconnected event.
+
+### Fixed
+
+- Defer an unbound checkpoint verdict until the pipeline's first checkpoint bind commits.
+  A checkpoint that becomes unbound after that commit still counts as a census fault.
 
 ## [3.0.1] - 2026-12-01
 
