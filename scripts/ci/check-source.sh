@@ -16,34 +16,43 @@ mix run --no-start --no-compile --no-deps-check -e '
 pipx run --spec 'reuse[charset-normalizer]==6.3.0' reuse lint -q
 
 # Let Hex expand the same files and requirements it uses to build the archive.
+# `mix run` prunes the Hex archive from the code path, so read the metadata that
+# `mix hex.build --unpack` writes instead of calling Hex's task module.
+package_dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ash-replicant-package.XXXXXX")"
 env -u ASH_REPLICANT_ASH_VERSION -u ASH_REPLICANT_REPLICANT_VERSION -u ASH_REPLICANT_ONETIME_VERSION \
-  mix run --no-start --no-compile --no-deps-check -e '
-    %{config: config, meta: meta, exclude_deps: []} = Mix.Tasks.Hex.Build.prepare_package()
-    declaration = ".github/hex-packages.json" |> File.read!() |> JSON.decode!()
-    name = to_string(meta.name)
-    files = meta.files |> Enum.reject(&File.dir?/1) |> Enum.sort()
+  mix hex.build --unpack --output "$package_dir/unpacked"
+elixir -e '
+  [package_dir] = System.argv()
+  {:ok, metadata} = :file.consult(Path.join(package_dir, "hex_metadata.config"))
+  meta = Map.new(metadata)
+  declaration = ".github/hex-packages.json" |> File.read!() |> JSON.decode!()
+  files = meta["files"] |> Enum.reject(&File.dir?/1) |> Enum.sort()
 
-    requirements =
-      Map.new(meta.requirements, fn %{name: dependency} = requirement ->
-        {dependency, %{
-          "app" => to_string(requirement.app),
-          "optional" => requirement.optional,
-          "requirement" => requirement.requirement,
-          "repository" => to_string(requirement.repository)
-        }}
-      end)
+  requirements =
+    Map.new(meta["requirements"], fn requirement ->
+      requirement = Map.new(requirement)
 
-    expected = %{
-      "app" => to_string(config[:app]),
-      "directory" => ".",
-      "files" => files,
-      "requirements" => requirements
-    }
+      {requirement["name"],
+       %{
+         "app" => requirement["app"],
+         "optional" => requirement["optional"],
+         "requirement" => requirement["requirement"],
+         "repository" => requirement["repository"]
+       }}
+    end)
 
-    unless declaration == %{name => expected} do
-      Mix.raise("Hex package declaration differs from Mix metadata")
-    end
-  '
+  expected = %{
+    "app" => meta["app"],
+    "directory" => ".",
+    "files" => files,
+    "requirements" => requirements
+  }
+
+  unless declaration == %{meta["name"] => expected} do
+    raise "Hex package declaration differs from Hex metadata"
+  end
+' "$package_dir/unpacked"
+rm -rf -- "$package_dir"
 scripts/assert-release-contract.sh
 
 # Audit the three distinct locks once each. The compatibility matrix reuses
