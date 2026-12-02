@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-01
+
 ### Changed
 
 - Reorganize the documentation into tutorials, topics, how-to guides, and the
@@ -2089,7 +2091,8 @@ sensitive-column verification.
   `usage-rules.md`, `CONTRIBUTING.md`, `LICENSE`, `NOTICE`; tracked charter at
   `docs/CHARTER.md`.
 
-[Unreleased]: https://github.com/baselabs/ash_replicant/compare/baselabs_ash_replicant-v3.0.0...HEAD
+[Unreleased]: https://github.com/baselabs/ash_replicant/compare/baselabs_ash_replicant-v3.0.1...HEAD
+[3.0.1]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v3.0.1
 [3.0.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v3.0.0
 [2.1.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v2.1.0
 [2.0.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v2.0.0
