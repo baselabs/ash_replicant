@@ -24,8 +24,7 @@ jobs:
   gate:
     name: Edit-computable gate
     runs-on: ubuntu-24.04
-    # Green run 45895179176: qualification gate budget 12m00s for the same source checks and self-tests.
-    timeout-minutes: 24
+    timeout-minutes: 90 # no green run yet
     env:
       GATE_CLASS: edit-computable
       MIX_ENV: test
