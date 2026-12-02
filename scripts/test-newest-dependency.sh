@@ -16,6 +16,7 @@ stale_lock="$(mktemp "${TMPDIR:-/tmp}/ash-replicant-stale-lock.XXXXXX")"
 trap 'rm -f "$stale_lock"' EXIT
 sed 's/:replicant, "1.6.0"/:replicant, "1.5.1"/' "$fixture/recorded.lock" > "$stale_lock"
 if output="$("$checker" --lock "$stale_lock" --newest --hex-response "$fixture/replicant.json" replicant '>= 1.5.1 and < 2.0.0-0' 2>&1)"; then
+  printf '%s\n' "$output" >&2
   echo 'newest checker accepted the older recorded Replicant lock' >&2
   exit 1
 fi
@@ -32,6 +33,7 @@ for defect in network http empty malformed; do
     malformed) body="$fixture/malformed.json" ;;
   esac
   if output="$(python3 "$root/scripts/hex-release-candidates.py" "$body" "$transport" "$status" 2>&1)"; then
+    printf '%s\n' "$output" >&2
     echo "Hex response checker accepted $defect" >&2
     exit 1
   fi

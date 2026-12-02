@@ -739,6 +739,8 @@ defmodule AshReplicant.ReleaseContract do
   end
 
   defp assert_source_contract(root) do
+    {:ok, _} = Application.ensure_all_started(:yaml_elixir)
+
     workflow = YamlElixir.read_from_file!(Path.join(root, ".github/workflows/qualification.yml"))
     landing = YamlElixir.read_from_file!(Path.join(root, ".github/workflows/ci.yml"))
     drift = YamlElixir.read_from_file!(Path.join(root, ".github/workflows/drift-report.yml"))

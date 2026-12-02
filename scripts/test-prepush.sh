@@ -18,19 +18,26 @@ bash -euo pipefail -c '
   skip "dependent check"
   report
 ' -- "$work" >"$work/failure.log" 2>&1 || status=$?
-[[ "$status" -eq 1 ]]
-[[ -f "$work/later" && ! -e "$work/unreachable" ]]
-grep -Eq '^missing file +FAIL +1$' "$work/failure.log"
-grep -Eq '^child failure +FAIL +1$' "$work/failure.log"
-grep -Eq '^later check +PASS +0$' "$work/failure.log"
-grep -Eq '^dependent check +SKIP +-$' "$work/failure.log"
-grep -Fxq 'prepush: FAIL (2 failed checks)' "$work/failure.log"
+if [[ "$status" -ne 1 || ! -f "$work/later" || -e "$work/unreachable" ]] ||
+  ! grep -Eq '^missing file +FAIL +1$' "$work/failure.log" ||
+  ! grep -Eq '^child failure +FAIL +1$' "$work/failure.log" ||
+  ! grep -Eq '^later check +PASS +0$' "$work/failure.log" ||
+  ! grep -Eq '^dependent check +SKIP +-$' "$work/failure.log" ||
+  ! grep -Fxq 'prepush: FAIL (2 failed checks)' "$work/failure.log"; then
+  cat "$work/failure.log" >&2
+  echo 'prepush collector did not report the failure fixture as expected' >&2
+  exit 1
+fi
 
-bash -euo pipefail -c '
+if ! bash -euo pipefail -c '
   source scripts/prepush.sh
   step "existing file" test -e "$1/later"
   report
-' -- "$work" >"$work/success.log" 2>&1
-grep -Eq '^existing file +PASS +0$' "$work/success.log"
-grep -Fxq 'prepush: PASS' "$work/success.log"
+' -- "$work" >"$work/success.log" 2>&1 ||
+  ! grep -Eq '^existing file +PASS +0$' "$work/success.log" ||
+  ! grep -Fxq 'prepush: PASS' "$work/success.log"; then
+  cat "$work/success.log" >&2
+  echo 'prepush collector did not report the success fixture as expected' >&2
+  exit 1
+fi
 echo 'prepush collector self-tests: PASS (failure, continuation, child failure, skip, success)'

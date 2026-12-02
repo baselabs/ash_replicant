@@ -9,24 +9,28 @@ if [[ "${1:-}" == "--check" ]]; then
   shift
 fi
 
-if ! result="$(
-  MIX_ENV="${MIX_ENV:-dev}" mix run --no-start --no-compile --no-deps-check -e '
-    Code.require_file("scripts/test_release_contract.exs")
-  ' -- "$@" 2>&1
-)"; then
+runner=(mix run --no-start --no-compile --no-deps-check)
+if [[ "${1:-}" == --source ]]; then
+  runner=(elixir -r scripts/ci/load-source-tools.exs)
+fi
+
+if ! result="$(MIX_ENV="${MIX_ENV:-dev}" "${runner[@]}" scripts/test_release_contract.exs "$@" 2>&1)"; then
   printf '%s\n' "$result" >&2
   echo "release contract self-tests failed" >&2
   exit 1
 fi
 
-normalized_result="$(
-  printf '%s\n' "$result" |
-    sed $'s/\033\\[[0-9;]*m//g' |
-    sed '/^Waiting for lock on the build directory /d'
-)"
+normalized_result="$result"
+if [[ "${1:-}" != --source ]]; then
+  normalized_result="$(
+    printf '%s\n' "$result" |
+      sed $'s/\033\\[[0-9;]*m//g' |
+      sed '/^Waiting for lock on the build directory /d'
+  )"
+fi
 
 if ! [[ "$normalized_result" =~ ^release\ contract\ self-tests:\ PASS\ \([1-9][0-9]*\ checks\)$ ]]; then
-  printf '%s\n' "$normalized_result" >&2
+  printf '%s\n' "$result" >&2
   echo "release contract self-tests printed output other than the single PASS line" >&2
   exit 1
 fi

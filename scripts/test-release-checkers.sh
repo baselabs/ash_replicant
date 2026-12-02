@@ -15,6 +15,33 @@ fixture_dir="$(mktemp -d "${TMPDIR:-/tmp}/ash-replicant-checker-fixtures.XXXXXX"
 fixture_test="test/.release_checker_fixture_$$.exs"
 trap 'rm -rf "$fixture_dir"; rm -f "$fixture_test"' EXIT
 
+# The selector lives in mix.exs. Evaluate that declaration without running
+# app.config or loading any dependency or product build.
+selector_requirement() {
+  elixir -e '
+    Mix.start()
+    [dependency] = System.argv()
+
+    Mix.Project.in_project(:ash_replicant, ".", fn _project ->
+      Mix.Project.config()
+      |> Keyword.fetch!(:deps)
+      |> List.keyfind!(String.to_existing_atom(dependency), 0)
+      |> elem(1)
+      |> IO.write()
+    end)
+  ' -- "$1"
+}
+
+assert_rejected_selector() {
+  local dependency="$1" variable="$2" selector="$3" forbidden="$4" output
+  if output="$(export "$variable=$selector"; selector_requirement "$dependency" 2>&1)" ||
+    [[ "$output" != *"must be a semantic version matching"* || "$output" == *"$forbidden"* ]]; then
+    printf '%s\n' "$output" >&2
+    echo "$dependency selector guard did not reject the input structurally" >&2
+    exit 1
+  fi
+}
+
 if [[ "$scope" != --runtime ]]; then
   printf 'Result: 2 passed\n' > "$fixture_dir/positive.txt"
   scripts/assert-exunit-output.sh "$fixture_dir/positive.txt" >/dev/null
@@ -58,6 +85,7 @@ if [[ "$scope" != --runtime ]]; then
   recorded_lock_exit=0
   recorded_lock_output="$(scripts/assert-dependency-version.sh --lock test/fixtures/release_checker/recorded.lock ash 2>&1)" || recorded_lock_exit=$?
   if [[ "$recorded_lock_exit" -ne 1 || "$recorded_lock_output" != *"dependency version does not satisfy requirement"* ]]; then
+    printf '%s\n' "$recorded_lock_output" >&2
     echo "dependency checker did not reject the recorded Ash version against the public requirement" >&2
     exit 1
   fi
@@ -77,6 +105,7 @@ if [[ "$scope" != --runtime ]]; then
   set -e
 
   if [[ "$requirement_exit" -ne 2 ]] || [[ "$requirement_output" != *"assertion input is invalid"* ]] || [[ "$requirement_output" == *"$requirement_sentinel"* ]]; then
+    printf '%s\n' "$requirement_output" >&2
     echo "dependency checker did not reject malformed input structurally" >&2
     exit 1
   fi
@@ -102,164 +131,49 @@ if [[ "$scope" != --runtime ]]; then
       elixir_build) want_elixir="${elixir_pin%-otp-*}-otp-0" ;;
     esac
     if runtime_output="$(scripts/toolchain.sh --installed "elixir=$want_elixir" "erlang=$want_otp" 2>&1)"; then
+      printf '%s\n' "$runtime_output" >&2
       echo "runtime checker accepted a single-axis mismatch" >&2
       exit 1
     fi
     if [[ "$runtime_output" != *'.tool-versions requires'* ]]; then
+      printf '%s\n' "$runtime_output" >&2
       echo "runtime checker failed without observing the mismatch" >&2
       exit 1
     fi
   done
 
   selector_sentinel="ASH_REPLICANT_SELECTOR_SENTINEL"
-  set +e
-  selector_output="$(ASH_REPLICANT_ASH_VERSION="$selector_sentinel" mix run --no-start --no-compile --no-deps-check -e ':ok' 2>&1)"
-  selector_exit=$?
-  set -e
+  assert_rejected_selector ash ASH_REPLICANT_ASH_VERSION "$selector_sentinel" "$selector_sentinel"
+  assert_rejected_selector ash ASH_REPLICANT_ASH_VERSION '4.0.0-rc.0' 'because mix.lock'
+  assert_rejected_selector replicant ASH_REPLICANT_REPLICANT_VERSION "$selector_sentinel" "$selector_sentinel"
+  assert_rejected_selector replicant ASH_REPLICANT_REPLICANT_VERSION '5.0.0-rc.0' 'because mix.lock'
+  assert_rejected_selector replicant ASH_REPLICANT_REPLICANT_VERSION '3.1.0' 'because mix.lock'
 
-  if [[ "$selector_exit" -eq 0 ]] || [[ "$selector_output" != *"must be a semantic version matching"* ]] || [[ "$selector_output" == *"$selector_sentinel"* ]]; then
-    echo "Ash selector guard did not fail structurally" >&2
-    exit 1
-  fi
+  for pair in ash:ASH_REPLICANT_ASH_VERSION replicant:ASH_REPLICANT_REPLICANT_VERSION ash_onetime:ASH_REPLICANT_ONETIME_VERSION; do
+    dependency="${pair%%:*}"
+    variable="${pair#*:}"
+    public_requirement="$(elixir scripts/dependency-requirements.exs --requirement "$dependency")"
+    floor="$(elixir scripts/dependency-requirements.exs --floor "$dependency")"
 
-  set +e
-  ash4_output="$(ASH_REPLICANT_ASH_VERSION='4.0.0-rc.0' mix run --no-start --no-compile --no-deps-check -e ':ok' 2>&1)"
-  ash4_exit=$?
-  set -e
+    for selector in unset '' latest "$floor"; do
+      expected="$public_requirement"
+      if [[ "$selector" == "$floor" ]]; then
+        expected="== $floor"
+      fi
 
-  if [[ "$ash4_exit" -eq 0 ]] || [[ "$ash4_output" != *"must be a semantic version matching"* ]] || [[ "$ash4_output" == *"because mix.lock"* ]]; then
-    echo "Ash major guard did not reject before dependency resolution" >&2
-    exit 1
-  fi
-
-  public_requirement="$(elixir scripts/dependency-requirements.exs --requirement ash)"
-  floor="$(elixir scripts/dependency-requirements.exs --floor ash)"
-
-  for selector in unset empty latest; do
-    case "$selector" in
-      unset)
-        selected_requirement="$(env -u ASH_REPLICANT_ASH_VERSION mix run --no-start --no-compile --no-deps-check -e '
-          Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:ash, 0) |> elem(1) |> IO.write()')"
-        ;;
-      empty)
-        selected_requirement="$(ASH_REPLICANT_ASH_VERSION='' mix run --no-start --no-compile --no-deps-check -e '
-          Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:ash, 0) |> elem(1) |> IO.write()')"
-        ;;
-      latest)
-        selected_requirement="$(ASH_REPLICANT_ASH_VERSION=latest mix run --no-start --no-compile --no-deps-check -e '
-          Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:ash, 0) |> elem(1) |> IO.write()')"
-        ;;
-    esac
-
-    if [[ "$selected_requirement" != "$public_requirement" ]]; then
-      echo "public Ash selector mode changed its requirement" >&2
-      exit 1
-    fi
+      if ! selected_requirement="$(
+        unset "$variable"
+        if [[ "$selector" != unset ]]; then
+          export "$variable=$selector"
+        fi
+        selector_requirement "$dependency" 2>&1
+      )" || [[ "$selected_requirement" != "$expected" ]]; then
+        printf '%s\n' "$selected_requirement" >&2
+        echo "$dependency selector did not produce the expected requirement alone" >&2
+        exit 1
+      fi
+    done
   done
-
-  floor_requirement="$(ASH_REPLICANT_ASH_VERSION="$floor" mix run --no-start --no-compile --no-deps-check -e '
-    Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:ash, 0) |> elem(1) |> IO.write()')"
-
-  if [[ "$floor_requirement" != "== $floor" ]]; then
-    echo "exact Ash floor selector did not produce an exact requirement" >&2
-    exit 1
-  fi
-
-  set +e
-  replicant_selector_output="$(ASH_REPLICANT_REPLICANT_VERSION="$selector_sentinel" mix run --no-start --no-compile --no-deps-check -e ':ok' 2>&1)"
-  replicant_selector_exit=$?
-  set -e
-
-  if [[ "$replicant_selector_exit" -eq 0 ]] || [[ "$replicant_selector_output" != *"must be a semantic version matching"* ]] || [[ "$replicant_selector_output" == *"$selector_sentinel"* ]]; then
-    echo "Replicant selector guard did not fail structurally" >&2
-    exit 1
-  fi
-
-  set +e
-  replicant_major_output="$(ASH_REPLICANT_REPLICANT_VERSION='5.0.0-rc.0' mix run --no-start --no-compile --no-deps-check -e ':ok' 2>&1)"
-  replicant_major_exit=$?
-  set -e
-
-  if [[ "$replicant_major_exit" -eq 0 ]] || [[ "$replicant_major_output" != *"must be a semantic version matching"* ]] || [[ "$replicant_major_output" == *"because mix.lock"* ]]; then
-    echo "Replicant major guard did not reject before dependency resolution" >&2
-    exit 1
-  fi
-
-  set +e
-  replicant_old_output="$(ASH_REPLICANT_REPLICANT_VERSION='3.1.0' mix run --no-start --no-compile --no-deps-check -e ':ok' 2>&1)"
-  replicant_old_exit=$?
-  set -e
-
-  if [[ "$replicant_old_exit" -eq 0 ]] || [[ "$replicant_old_output" != *"must be a semantic version matching"* ]] || [[ "$replicant_old_output" == *"because mix.lock"* ]]; then
-    echo "Replicant floor guard did not reject before dependency resolution" >&2
-    exit 1
-  fi
-
-  replicant_public_requirement="$(elixir scripts/dependency-requirements.exs --requirement replicant)"
-  replicant_floor="$(elixir scripts/dependency-requirements.exs --floor replicant)"
-
-  for selector in unset empty latest; do
-    case "$selector" in
-      unset)
-        selected_requirement="$(env -u ASH_REPLICANT_REPLICANT_VERSION mix run --no-start --no-compile --no-deps-check -e '
-          Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:replicant, 0) |> elem(1) |> IO.write()')"
-        ;;
-      empty)
-        selected_requirement="$(ASH_REPLICANT_REPLICANT_VERSION='' mix run --no-start --no-compile --no-deps-check -e '
-          Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:replicant, 0) |> elem(1) |> IO.write()')"
-        ;;
-      latest)
-        selected_requirement="$(ASH_REPLICANT_REPLICANT_VERSION=latest mix run --no-start --no-compile --no-deps-check -e '
-          Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:replicant, 0) |> elem(1) |> IO.write()')"
-        ;;
-    esac
-
-    if [[ "$selected_requirement" != "$replicant_public_requirement" ]]; then
-      echo "public Replicant selector mode changed its requirement" >&2
-      exit 1
-    fi
-  done
-
-  replicant_floor_requirement="$(ASH_REPLICANT_REPLICANT_VERSION="$replicant_floor" mix run --no-start --no-compile --no-deps-check -e '
-    Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:replicant, 0) |> elem(1) |> IO.write()')"
-
-  if [[ "$replicant_floor_requirement" != "== $replicant_floor" ]]; then
-    echo "exact Replicant floor selector did not produce an exact requirement" >&2
-    exit 1
-  fi
-
-  onetime_public_requirement="$(elixir scripts/dependency-requirements.exs --requirement ash_onetime)"
-  onetime_floor="$(elixir scripts/dependency-requirements.exs --floor ash_onetime)"
-
-  for selector in unset empty latest; do
-    case "$selector" in
-      unset)
-        selected_requirement="$(env -u ASH_REPLICANT_ONETIME_VERSION mix run --no-start --no-compile --no-deps-check -e '
-          Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:ash_onetime, 0) |> elem(1) |> IO.write()')"
-        ;;
-      empty)
-        selected_requirement="$(ASH_REPLICANT_ONETIME_VERSION='' mix run --no-start --no-compile --no-deps-check -e '
-          Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:ash_onetime, 0) |> elem(1) |> IO.write()')"
-        ;;
-      latest)
-        selected_requirement="$(ASH_REPLICANT_ONETIME_VERSION=latest mix run --no-start --no-compile --no-deps-check -e '
-          Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:ash_onetime, 0) |> elem(1) |> IO.write()')"
-        ;;
-    esac
-
-    if [[ "$selected_requirement" != "$onetime_public_requirement" ]]; then
-      echo "public AshOnetime selector mode changed its requirement" >&2
-      exit 1
-    fi
-  done
-
-  onetime_floor_requirement="$(ASH_REPLICANT_ONETIME_VERSION="$onetime_floor" mix run --no-start --no-compile --no-deps-check -e '
-    Mix.Project.config() |> Keyword.fetch!(:deps) |> List.keyfind!(:ash_onetime, 0) |> elem(1) |> IO.write()')"
-
-  if [[ "$onetime_floor_requirement" != "== $onetime_floor" ]]; then
-    echo "exact AshOnetime floor selector did not produce an exact requirement" >&2
-    exit 1
-  fi
 
   scripts/test-newest-dependency.sh
 
@@ -267,6 +181,7 @@ if [[ "$scope" != --runtime ]]; then
     dependency_exit=0
     dependency_output="$(scripts/assert-dependency-version.sh "$dependency_name" '>= 0.0.0' 2>&1)" || dependency_exit=$?
     if [[ "$dependency_exit" -eq 0 ]] || [[ "$dependency_output" == *"$dependency_name"* ]]; then
+      printf '%s\n' "$dependency_output" >&2
       echo "dependency assertion did not refuse invalid or absent input structurally" >&2
       exit 1
     fi
