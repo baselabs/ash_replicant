@@ -396,23 +396,27 @@ defmodule AshReplicant.CensusDriftTest do
   end
 
   defp assert_no_census_fault(ref) do
-    reason =
-      receive do
-        {:census, ^ref, [:ash_replicant, :census, :faulted], metadata} ->
-          Map.get(metadata, :reason, :unknown)
-      after
-        0 -> :none
-      end
+    faulted = [:ash_replicant, :census, :faulted]
 
-    # Separate source sites retain the closed fault class in CI's value-free
-    # failure formatter, without printing metadata or captured database output.
-    case reason do
-      :none -> :ok
-      :checkpoint_unbound -> flunk("busy census checkpoint was unbound")
-      :census_timeout -> flunk("busy census timed out")
-      :census_source_unreachable -> flunk("busy census source was unreachable")
-      :census_checker_fault -> flunk("busy census checker faulted")
-      _other -> flunk("busy census emitted an unknown fault class")
+    # Raise at each fault site so the helper's frame reaches the structural formatter.
+    # A tail call to flunk/1 leaves only the caller's line.
+    receive do
+      {:census, ^ref, ^faulted, %{reason: :checkpoint_unbound}} ->
+        raise ExUnit.AssertionError, "busy census checkpoint was unbound"
+
+      {:census, ^ref, ^faulted, %{reason: :census_timeout}} ->
+        raise ExUnit.AssertionError, "busy census timed out"
+
+      {:census, ^ref, ^faulted, %{reason: :census_source_unreachable}} ->
+        raise ExUnit.AssertionError, "busy census source was unreachable"
+
+      {:census, ^ref, ^faulted, %{reason: :census_checker_fault}} ->
+        raise ExUnit.AssertionError, "busy census checker faulted"
+
+      {:census, ^ref, ^faulted, _metadata} ->
+        raise ExUnit.AssertionError, "busy census emitted an unknown fault class"
+    after
+      0 -> :ok
     end
   end
 
