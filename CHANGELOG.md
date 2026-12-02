@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-02
+
 ### Changed
 
 - **Breaking:** Require Replicant `>= 4.0.0 and < 5.0.0-0`. Replicant rejects
@@ -2132,7 +2134,8 @@ sensitive-column verification.
   `usage-rules.md`, `CONTRIBUTING.md`, `LICENSE`, `NOTICE`; tracked charter at
   `docs/CHARTER.md`.
 
-[Unreleased]: https://github.com/baselabs/ash_replicant/compare/baselabs_ash_replicant-v4.1.0...HEAD
+[Unreleased]: https://github.com/baselabs/ash_replicant/compare/baselabs_ash_replicant-v5.0.0...HEAD
+[5.0.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v5.0.0
 [4.1.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v4.1.0
 [4.0.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v4.0.0
 [3.0.1]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v3.0.1
