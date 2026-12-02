@@ -143,7 +143,7 @@ defmodule AshReplicant.CensusDriftTest do
     )
   end
 
-  defp attach do
+  defp attach(extra_events \\ []) do
     ref = make_ref()
     test_pid = self()
 
@@ -154,7 +154,7 @@ defmodule AshReplicant.CensusDriftTest do
         [:ash_replicant, :census, :passed],
         [:ash_replicant, :census, :faulted],
         [:ash_replicant, :census, :halted]
-      ],
+      ] ++ extra_events,
       fn event, measurements, meta, _c ->
         send(test_pid, {:census, ref, event, Map.merge(measurements, meta)})
       end,
@@ -302,9 +302,9 @@ defmodule AshReplicant.CensusDriftTest do
   end
 
   defp assert_busy_stream_census do
-    ref = attach()
+    ref = attach([[:replicant, :pipeline, :halted]])
     assert {:ok, owner} = start(interval_ms: 50, jitter_ratio: 0.0, timeout_ms: 10_000)
-    assert_receive {:census, ^ref, [:replicant, :connection, :slot_active], %{}}, 15_000
+    await_busy_slot(ref, owner)
     await_bound()
     assert_receive {:census, ^ref, [:ash_replicant, :census, :passed], _}, 15_000
     :telemetry.detach({__MODULE__, ref})
@@ -355,6 +355,53 @@ defmodule AshReplicant.CensusDriftTest do
       assert :ok = AshReplicant.stop_supervised(@slot)
     after
       :telemetry.detach(handler)
+    end
+  end
+
+  defp await_busy_slot(ref, owner) do
+    slot_active = [:replicant, :connection, :slot_active]
+    census_halted = [:ash_replicant, :census, :halted]
+    transport_halted = [:replicant, :pipeline, :halted]
+
+    # CI retains each raise site without including telemetry metadata.
+    receive do
+      {:census, ^ref, ^slot_active, %{}} ->
+        :ok
+
+      {:census, ^ref, ^census_halted, %{slot_name: @slot, reason: :census_unverifiable}} ->
+        flunk_startup_census_budget(ref)
+
+      {:census, ^ref, ^census_halted, %{slot_name: @slot}} ->
+        raise ExUnit.AssertionError, "census detected drift before slot activation"
+
+      {:census, ^ref, ^transport_halted, %{slot_name: @slot, kind: :session_identity}} ->
+        raise ExUnit.AssertionError, "transport rejected the session before slot activation"
+
+      {:census, ^ref, ^transport_halted, %{slot_name: @slot, kind: :command_error}} ->
+        raise ExUnit.AssertionError, "transport exhausted its startup command budget"
+
+      {:census, ^ref, ^transport_halted, %{slot_name: @slot}} ->
+        raise ExUnit.AssertionError, "transport halted before slot activation"
+    after
+      15_000 ->
+        if Process.alive?(owner) do
+          raise ExUnit.AssertionError, "owner was alive at the slot activation deadline"
+        else
+          raise ExUnit.AssertionError, "owner exited before slot activation without a halt event"
+        end
+    end
+  end
+
+  defp flunk_startup_census_budget(ref) do
+    faulted = [:ash_replicant, :census, :faulted]
+
+    # The owner sends its fault events before announcing budget exhaustion.
+    receive do
+      {:census, ^ref, ^faulted, %{slot_name: @slot, reason: :checkpoint_unbound}} ->
+        raise ExUnit.AssertionError, "startup census exhausted its budget after an unbound read"
+    after
+      0 ->
+        raise ExUnit.AssertionError, "census exhausted its fault budget before slot activation"
     end
   end
 
