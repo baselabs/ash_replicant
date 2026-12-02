@@ -424,7 +424,7 @@ defmodule AshReplicant.CensusDriftTest do
 
     cond do
       Process.alive?(owner) and tick_applied? -> :no_report
-      Process.alive?(owner) -> :tick_not_applied
+      Process.alive?(owner) -> {:tick_not_applied, owner_blocked_in(owner)}
       pipeline_halted? -> :owner_stopped_after_halt
       true -> :owner_stopped
     end
@@ -433,8 +433,52 @@ defmodule AshReplicant.CensusDriftTest do
   defp flunk_missing_outcome(:before_bind, :no_report),
     do: raise(ExUnit.AssertionError, "pre-bind census tick applied without a report")
 
-  defp flunk_missing_outcome(:before_bind, :tick_not_applied),
-    do: raise(ExUnit.AssertionError, "owner did not apply the pre-bind census tick")
+  # Where the owner sits when it has not taken the tick: the first owner frame
+  # on its current stack, and whether the stack waits on the lease.
+  defp owner_blocked_in(owner) do
+    frames =
+      case Process.info(owner, :current_stacktrace) do
+        {:current_stacktrace, frames} -> frames
+        nil -> []
+      end
+
+    in_lease? = Enum.any?(frames, &match?({AshReplicant.Lease, _, _, _}, &1))
+
+    function =
+      Enum.find_value(frames, fn
+        {AshReplicant.PipelineOwner, function, _arity, _location} -> function
+        _frame -> nil
+      end)
+
+    {function, in_lease?}
+  end
+
+  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:shutdown, true}}),
+    do: raise(ExUnit.AssertionError, "pre-bind owner waits for the lease in shutdown")
+
+  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:halt_for_census, true}}),
+    do: raise(ExUnit.AssertionError, "pre-bind owner waits for the lease in a census halt")
+
+  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:terminate, true}}),
+    do: raise(ExUnit.AssertionError, "pre-bind owner waits for the lease in terminate")
+
+  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:handle_info, true}}),
+    do: raise(ExUnit.AssertionError, "pre-bind owner waits for the lease after pipeline exit")
+
+  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {_function, true}}),
+    do: raise(ExUnit.AssertionError, "pre-bind owner waits for the lease elsewhere")
+
+  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:start_census, false}}),
+    do: raise(ExUnit.AssertionError, "pre-bind owner waits on the guard to start a census")
+
+  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {:cancel_census_run, false}}),
+    do: raise(ExUnit.AssertionError, "pre-bind owner waits for a cancelled census worker")
+
+  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, {nil, false}}),
+    do: raise(ExUnit.AssertionError, "pre-bind owner idle without taking the tick")
+
+  defp flunk_missing_outcome(:before_bind, {:tick_not_applied, _blocked}),
+    do: raise(ExUnit.AssertionError, "pre-bind owner blocked outside the lease")
 
   defp flunk_missing_outcome(:before_bind, :owner_stopped_after_halt),
     do: raise(ExUnit.AssertionError, "pipeline halted and the owner stopped before bind")
@@ -445,7 +489,7 @@ defmodule AshReplicant.CensusDriftTest do
   defp flunk_missing_outcome(:after_bind, :no_report),
     do: raise(ExUnit.AssertionError, "post-bind census tick applied without a report")
 
-  defp flunk_missing_outcome(:after_bind, :tick_not_applied),
+  defp flunk_missing_outcome(:after_bind, {:tick_not_applied, _blocked}),
     do: raise(ExUnit.AssertionError, "owner did not apply the post-bind census tick")
 
   defp flunk_missing_outcome(:after_bind, :owner_stopped_after_halt),
