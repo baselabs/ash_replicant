@@ -83,6 +83,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import signal
 import stat
@@ -3011,21 +3012,55 @@ def self_test():
     label = "mutation-gates self-test"
     checks = []
 
-    def scenario(name, src, compile_script, test_script, cells, expect_exit, expect_out,
-                 forbid_sentinel=True, env_set=None, after=None):
+    # Only relay the fixture runner's structural lines. A regression can put
+    # simulated row values or a traceback into the captured stream.
+    runner_line = re.compile(
+        r"(?:mutation-gates(?:\[[0-9]+/[0-9]+\])?|manifest-fixture): (?:"
+        r"(?:RUN|PASS) fixture\.guard(?:\.[ab])?"
+        r"|FAIL (?:runner|matrix|baseline|live-tree|fixture\.guard(?:\.[ab])?)"
+        r" [a-z_]+(?: \([A-Za-z]+\))?"
+        r"|baseline retry(?: fixture\.guard(?:\.[ab])?)? \(load transient\)"
+        r"|(?:baseline PASS|PASS|FAIL) \([0-9]+ (?:selectors|cells RED as required"
+        r"|cells in shard|failure\(s\)|shards, [0-9]+ cells)\)"
+        r"|FAIL \(shard [0-9]+ exit -?[0-9]+(?:, shard [0-9]+ exit -?[0-9]+)*\)"
+        r")"
+    )
+
+    def report(name, ok, detail, output=""):
+        leaked = SENTINEL in output
+        ok = ok and not leaked
+        checks.append((name, ok))
+        print(f"{label}: {'PASS' if ok else 'FAIL'} {name}")
+        if ok:
+            return
+        print(f"  {detail[:500]}")
+        if leaked:
+            print("  fixture sentinel reached the runner output")
+        lines = output.splitlines()
+        structural = [line for line in lines if runner_line.fullmatch(line)]
+        if not structural:
+            print("  no structural runner output captured")
+        for line in structural[-12:]:
+            print(f"  {line[:160]}")
+        if len(lines) != len(structural) or len(structural) > 12:
+            print("  additional captured lines omitted")
+
+    def scenario(
+        name, src, compile_script, test_script, cells, expect_exit, expect_out,
+        *, env_set=None, after=None, extra_argv=None,
+    ):
         with tempfile.TemporaryDirectory(prefix="mutation-gates-selftest.") as base:
-            config_path = build_fixture(base, src, compile_script, test_script, cells,
-                                        env_set=env_set)
-            code, out = run_fixture(config_path)
-            ok = (code != 0) == (expect_exit != 0)
-            for needle in expect_out:
-                ok = ok and needle in out
-            if forbid_sentinel and SENTINEL in out:
+            config_path = build_fixture(
+                base, src, compile_script, test_script, cells, env_set=env_set
+            )
+            code, out = run_fixture(config_path, extra_argv=extra_argv)
+            missing = [needle for needle in expect_out if needle not in out]
+            ok = code == expect_exit and not missing
+            detail = f"exit={code}, expected exit={expect_exit}, missing={missing!r}"
+            if ok and after and not after():
                 ok = False
-            if ok and after:
-                ok = after()
-            checks.append((name, ok))
-            print(f"{label}: {'PASS' if ok else 'FAIL'} {name}")
+                detail += ", fixture postcondition failed"
+            report(name, ok, detail, out)
 
     scenario(
         "happy-red",
@@ -3056,7 +3091,7 @@ def self_test():
     # shard that observes a broken one, naming the shard ordinal and exit
     # code — never a child byte. A duplicate id must fail in the parent
     # even when each shard would inherit a single cell.
-    sharding_ok = True
+    shard_failures = []
     matrix_order = [cell["id"] for cell in MATRIX]
     for total in (2, 3, 5, 8):
         slices = [shard_cells(MATRIX, index, total) for index in range(1, total + 1)]
@@ -3068,32 +3103,22 @@ def self_test():
             == [i for i in matrix_order if i in {c["id"] for c in shard}]
             for shard in slices
         )
-        sharding_ok = sharding_ok and disjoint and complete and stable
-    checks.append(("jobs-shard-partition", sharding_ok))
-    print(f"{label}: {'PASS' if sharding_ok else 'FAIL'} jobs-shard-partition")
-
-    def jobs_scenario(name, cells, extra_argv, expect_exit, expect_out):
-        with tempfile.TemporaryDirectory(prefix="mutation-gates-selftest.") as base:
-            config_path = build_fixture(
-                base, SRC_DEFAULT, COMPILE_DEFAULT, TEST_DEFAULT, cells
+        if not (disjoint and complete and stable):
+            shard_failures.append(
+                f"shards={total}, disjoint={disjoint}, complete={complete}, stable={stable}"
             )
-            code, out = run_fixture(config_path, extra_argv=extra_argv)
-            ok = (code != 0) == (expect_exit != 0)
-            for needle in expect_out:
-                ok = ok and needle in out
-            if SENTINEL in out:
-                ok = False
-            checks.append((name, ok))
-            print(f"{label}: {'PASS' if ok else 'FAIL'} {name}")
+    report("jobs-shard-partition", not shard_failures, " | ".join(shard_failures))
 
-    jobs_scenario(
+    scenario(
         "jobs-2-green",
+        SRC_DEFAULT, COMPILE_DEFAULT, TEST_DEFAULT,
         [fixture_cell(id="fixture.guard.a"), fixture_cell(id="fixture.guard.b")],
-        ["--jobs", "2"],
         0, ["PASS (2 shards, 2 cells)"],
+        extra_argv=["--jobs", "2"],
     )
-    jobs_scenario(
+    scenario(
         "jobs-2-red",
+        SRC_DEFAULT, COMPILE_DEFAULT, TEST_DEFAULT,
         [
             fixture_cell(id="fixture.guard.a"),
             fixture_cell(
@@ -3101,20 +3126,22 @@ def self_test():
                 replacements=[["NO_SUCH_ANCHOR\n", "guard removed\n"]],
             ),
         ],
-        ["--jobs", "2"],
         1, ["FAIL", "shard 2 exit 1"],
+        extra_argv=["--jobs", "2"],
     )
-    jobs_scenario(
+    scenario(
         "jobs-duplicate-id-parallel",
+        SRC_DEFAULT, COMPILE_DEFAULT, TEST_DEFAULT,
         [fixture_cell(id="fixture.guard.a"), fixture_cell(id="fixture.guard.a")],
-        ["--jobs", "2"],
         1, ["config_invalid"],
+        extra_argv=["--jobs", "2"],
     )
-    jobs_scenario(
+    scenario(
         "jobs-0-invalid",
+        SRC_DEFAULT, COMPILE_DEFAULT, TEST_DEFAULT,
         [fixture_cell()],
-        ["--jobs", "0"],
         1, ["config_invalid"],
+        extra_argv=["--jobs", "0"],
     )
 
     # Baseline load-retry: a one-shot transient in the GREEN pre-state is
@@ -3135,30 +3162,25 @@ if "GUARD_LINE_A" in src:
 print("FIXTURE_RED")
 sys.exit(1)
 """.replace("FIXTURE_MARKER", FIXTURE_MARKER).replace("FIXTURE_RED", FIXTURE_RED)
-    with tempfile.TemporaryDirectory(prefix="mutation-gates-selftest.") as base:
-        config_path = build_fixture(
-            base, SRC_DEFAULT, COMPILE_DEFAULT, transient_test, [fixture_cell()]
-        )
-        code, out = run_fixture(config_path)
-        ok = code == 0 and "baseline retry fixture.guard (load transient)" in out
-        checks.append(("baseline-retry-transient", ok))
-        print(f"{label}: {'PASS' if ok else 'FAIL'} baseline-retry-transient")
-
-    with tempfile.TemporaryDirectory(prefix="mutation-gates-selftest.") as base:
-        config_path = build_fixture(
-            base, SRC_DEFAULT, COMPILE_DEFAULT, TEST_BASELINE_FAILS, [fixture_cell()]
-        )
-        code, out = run_fixture(config_path)
-        ok = code != 0 and "baseline baseline_test_failed" in out
-        checks.append(("baseline-retry-persistent-fails", ok))
-        print(f"{label}: {'PASS' if ok else 'FAIL'} baseline-retry-persistent-fails")
+    retry = "baseline retry fixture.guard (load transient)"
+    scenario(
+        "baseline-retry-transient",
+        SRC_DEFAULT, COMPILE_DEFAULT, transient_test, [fixture_cell()],
+        0, [retry],
+    )
+    scenario(
+        "baseline-retry-persistent-fails",
+        SRC_DEFAULT, COMPILE_DEFAULT, TEST_BASELINE_FAILS, [fixture_cell()],
+        1, [retry, "FAIL fixture.guard baseline_test_failed"],
+    )
 
     with tempfile.TemporaryDirectory(prefix="mutation-gates-selftest-path.") as base:
         outside = os.path.join(base, "outside.txt")
         with open(outside, "w") as handle:
             handle.write(SRC_DEFAULT)
 
-        path_escape_ok = True
+        path_failures = []
+        path_output = []
         cases = (
             ("copy_files", outside),
             ("deps_dirs", outside),
@@ -3191,10 +3213,15 @@ sys.exit(1)
             with open(config_path, "w") as handle:
                 json.dump(config, handle)
             code, out = run_fixture(config_path)
-            path_escape_ok = path_escape_ok and code == 1 and "config_invalid" in out
-        path_escape_ok = path_escape_ok and open(outside).read() == SRC_DEFAULT
-        checks.append(("path-escape", path_escape_ok))
-        print(f"{label}: {'PASS' if path_escape_ok else 'FAIL'} path-escape")
+            if code != 1 or "config_invalid" not in out or SENTINEL in out:
+                path_failures.append(f"case {index + 1} ({field}) exit={code}")
+                path_output.append(out)
+        if open(outside).read() != SRC_DEFAULT:
+            path_failures.append("outside fixture changed")
+        report(
+            "path-escape", not path_failures, " | ".join(path_failures),
+            "\n".join(path_output),
+        )
 
     scenario(
         "inert-replacement",
@@ -3211,11 +3238,6 @@ sys.exit(1)
         "restore-mismatch",
         SRC_DEFAULT, COMPILE_DRIFTING, TEST_DEFAULT, [fixture_cell()],
         1, ["FAIL fixture.guard restore_identity"],
-    )
-    scenario(
-        "baseline-failure",
-        SRC_DEFAULT, COMPILE_DEFAULT, TEST_BASELINE_FAILS, [fixture_cell()],
-        1, ["FAIL fixture.guard baseline_test_failed"],
     )
     scenario(
         "baseline-marker-missing",
@@ -3240,7 +3262,7 @@ sys.exit(1)
 
     normal_pid_dir = tempfile.mkdtemp(prefix="mutation-gates-selftest-normal-pid.")
     normal_pid_file = os.path.join(normal_pid_dir, "descendant.pid")
-    normal_descendant_ok = False
+    normal_descendant_dead = False
     try:
         with tempfile.TemporaryDirectory(
             prefix="mutation-gates-selftest-normal-descendant."
@@ -3254,19 +3276,13 @@ sys.exit(1)
                 env_set={"FIXTURE_PID_FILE": normal_pid_file},
             )
             code, out = run_fixture(config_path)
-            normal_descendant_ok = (
-                code == 1
-                and "FAIL fixture.guard descendant_leak" in out
-                and os.path.isfile(normal_pid_file)
-            )
-            if normal_descendant_ok:
+            normal_pid_recorded = os.path.isfile(normal_pid_file)
+            if normal_pid_recorded:
                 pid = int(open(normal_pid_file).read().strip())
                 try:
                     os.kill(pid, 0)
                 except ProcessLookupError:
-                    pass
-                else:
-                    normal_descendant_ok = False
+                    normal_descendant_dead = True
     finally:
         if os.path.isfile(normal_pid_file):
             pid = int(open(normal_pid_file).read().strip())
@@ -3275,10 +3291,14 @@ sys.exit(1)
             except ProcessLookupError:
                 pass
         shutil.rmtree(normal_pid_dir, ignore_errors=True)
-    checks.append(("normal-exit-descendant", normal_descendant_ok))
-    print(
-        f"{label}: {'PASS' if normal_descendant_ok else 'FAIL'} "
-        "normal-exit-descendant"
+    report(
+        "normal-exit-descendant",
+        code == 1
+        and "FAIL fixture.guard descendant_leak" in out
+        and normal_descendant_dead,
+        f"exit={code}, PID recorded={normal_pid_recorded}, "
+        f"descendant gone={normal_descendant_dead}",
+        out,
     )
 
     for signal_name, signal_value in (
@@ -3291,7 +3311,9 @@ sys.exit(1)
         signal_pid_file = os.path.join(signal_pid_dir, "child.pid")
         signal_ok = False
         child_pid = None
+        child_dead = False
         runner = None
+        signal_out = None
         try:
             with tempfile.TemporaryDirectory(
                 prefix=f"mutation-gates-selftest-{signal_name}."
@@ -3325,9 +3347,8 @@ sys.exit(1)
                 if os.path.isfile(signal_pid_file):
                     child_pid = int(open(signal_pid_file).read().strip())
                     runner.send_signal(signal_value)
-                    out, _ = runner.communicate(timeout=20)
+                    signal_out, _ = runner.communicate(timeout=20)
                     deadline = time.monotonic() + 10
-                    child_dead = False
                     while time.monotonic() < deadline:
                         try:
                             os.kill(child_pid, 0)
@@ -3337,31 +3358,31 @@ sys.exit(1)
                         time.sleep(0.1)
                     signal_ok = (
                         runner.returncode != 0
-                        and "mutation-gates: FAIL runner interrupted" in out
+                        and "mutation-gates: FAIL runner interrupted" in signal_out
                         and child_dead
                     )
         finally:
-            if runner is not None and runner.poll() is None:
-                runner.kill()
-                runner.wait()
+            if runner is not None and signal_out is None:
+                if runner.poll() is None:
+                    runner.kill()
+                signal_out, _ = runner.communicate()
             if child_pid is not None:
                 try:
                     os.killpg(child_pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
             shutil.rmtree(signal_pid_dir, ignore_errors=True)
-        checks.append((f"{signal_name}-cleans-child", signal_ok))
-        print(
-            f"{label}: {'PASS' if signal_ok else 'FAIL'} "
-            f"{signal_name}-cleans-child"
+        report(
+            f"{signal_name}-cleans-child",
+            signal_ok,
+            f"exit={runner.returncode}, PID recorded={child_pid is not None}, "
+            f"child gone={child_dead}",
+            signal_out,
         )
 
     isolation_vars = {"MIX_BUILD_ROOT", "MIX_BUILD_PATH", "MIX_DEPS_PATH"}
-    env_isolation_ok = isolation_vars.issubset(set(real_config()["env_delete"]))
-    checks.append(("mix-env-isolation", env_isolation_ok))
-    print(
-        f"{label}: {'PASS' if env_isolation_ok else 'FAIL'} mix-env-isolation"
-    )
+    missing_isolation = sorted(isolation_vars.difference(real_config()["env_delete"]))
+    report("mix-env-isolation", not missing_isolation, f"not excluded={missing_isolation}")
 
     with tempfile.TemporaryDirectory(
         prefix="mutation-gates-selftest-manifest."
@@ -3408,11 +3429,7 @@ sys.exit(1)
             and "Traceback" not in manifest_text
             and "sentinel" not in manifest_text
         )
-    checks.append(("manifest-error-structural", manifest_ok))
-    print(
-        f"{label}: {'PASS' if manifest_ok else 'FAIL'} "
-        "manifest-error-structural"
-    )
+    report("manifest-error-structural", manifest_ok, f"exit={manifest_code}", manifest_text)
 
     cleanup_workspace = Workspace({"env_delete": [], "env_set": {}})
     cleanup_workspace.base = tempfile.mkdtemp(
@@ -3429,7 +3446,7 @@ sys.exit(1)
         original_group_cleanup(pgid, reap=reap)
         raise ChildCleanupFailed()
 
-    cleanup_failure_ok = False
+    cleanup_failure_class = None
     try:
         globals()["kill_and_confirm_process_group"] = forced_cleanup_failure
         try:
@@ -3439,18 +3456,21 @@ sys.exit(1)
                 "cleanup",
             )
         except StructuralFailure as failure:
-            cleanup_failure_ok = failure.cls == PROCESS_CLEANUP_FAILED
+            cleanup_failure_class = failure.cls
     finally:
         globals()["kill_and_confirm_process_group"] = original_group_cleanup
     cleanup_workspace.destroy()
-    cleanup_failure_ok = cleanup_failure_ok and os.path.isdir(cleanup_base)
+    cleanup_workspace_retained = os.path.isdir(cleanup_base)
     cleanup_workspace.cleanup_safe = True
     cleanup_workspace.destroy()
-    cleanup_failure_ok = cleanup_failure_ok and not os.path.exists(cleanup_base)
-    checks.append(("cleanup-failure-refused", cleanup_failure_ok))
-    print(
-        f"{label}: {'PASS' if cleanup_failure_ok else 'FAIL'} "
-        "cleanup-failure-refused"
+    cleanup_workspace_removed = not os.path.exists(cleanup_base)
+    report(
+        "cleanup-failure-refused",
+        cleanup_failure_class == PROCESS_CLEANUP_FAILED
+        and cleanup_workspace_retained
+        and cleanup_workspace_removed,
+        f"class={cleanup_failure_class}, retained={cleanup_workspace_retained}, "
+        f"removed after safe cleanup={cleanup_workspace_removed}",
     )
 
     pid_dir = tempfile.mkdtemp(prefix="mutation-gates-selftest-pid.")
@@ -3501,22 +3521,24 @@ sys.exit(1)
     # The REAL matrix inventory: complete, unique, and anchored to the live
     # tree — every cell's anchors occur exactly once and every selector file
     # exists, without compiling anything.
-    inventory_ok = True
+    inventory_failures = []
     try:
         validate_cells(MATRIX, require_full_inventory=True)
         root = repo_root()
         for cell in MATRIX:
             text = open(os.path.join(root, cell["file"]), encoding="utf-8").read()
             for old, _new in cell["replacements"]:
-                if text.count(old) != 1:
-                    inventory_ok = False
+                count = text.count(old)
+                if count != 1:
+                    inventory_failures.append(f"{cell['id']} anchor count={count}")
             for run in cell["runs"]:
                 if not os.path.isfile(os.path.join(root, run["file"])):
-                    inventory_ok = False
-    except (StructuralFailure, OSError):
-        inventory_ok = False
-    checks.append(("real-matrix-inventory", inventory_ok))
-    print(f"{label}: {'PASS' if inventory_ok else 'FAIL'} real-matrix-inventory")
+                    inventory_failures.append(f"{cell['id']} selector missing")
+    except StructuralFailure as failure:
+        inventory_failures.append(f"{failure.scope} {failure.cls}")
+    except OSError as error:
+        inventory_failures.append(f"inventory read failed ({type(error).__name__})")
+    report("real-matrix-inventory", not inventory_failures, " | ".join(inventory_failures))
 
     # --diff-base path scoping. The selection is a pure function over the
     # changed-file list; None means the FULL matrix. Each scenario pins one
@@ -3538,9 +3560,7 @@ sys.exit(1)
 
     def scope_ok(name, changed, expected):
         ids = selection_ids(changed)
-        ok = ids == expected
-        checks.append((name, ok))
-        print(f"{label}: {'PASS' if ok else 'FAIL'} {name}")
+        report(name, ids == expected, f"selected={ids!r}, expected={expected!r}")
 
     scope_ok("scope-docs-only-zero",
              ["README.md", "documentation/how-to/recover.md", "CHANGELOG.md"], [])
@@ -3556,14 +3576,14 @@ sys.exit(1)
     scope_ok("scope-docs-plus-guard",
              ["README.md", RESOLVER], resolver_expected)
 
-    unreachable_ok = changed_files_for_base("no-such-ref-0deadbeef") is None
-    checks.append(("scope-unreachable-base-full", unreachable_ok))
-    print(f"{label}: {'PASS' if unreachable_ok else 'FAIL'} scope-unreachable-base-full")
+    unreachable = changed_files_for_base("no-such-ref-0deadbeef")
+    report("scope-unreachable-base-full", unreachable is None, "unusable ref returned paths")
 
     # A pure rename must list BOTH paths (git's default rename detection
     # collapses to the new path only, which would let a renamed guard file
     # select zero cells and pass silently). Real scratch repo, real git.
     rename_ok = False
+    rename_detail = ""
     try:
         with tempfile.TemporaryDirectory(prefix="mutation-gates-rename.") as repo:
             def git(*argv):
@@ -3586,20 +3606,26 @@ sys.exit(1)
             git("commit", "--quiet", "-m", "rename")
 
             changed = changed_files_for_base("HEAD~1", cwd=repo)
-            rename_ok = changed is not None and set(changed) == {
-                "lib_guard.ex",
-                "lib_renamed.ex",
-            }
-    except (subprocess.CalledProcessError, OSError):
-        rename_ok = False
-    checks.append(("scope-rename-lists-both-paths", rename_ok))
-    print(f"{label}: {'PASS' if rename_ok else 'FAIL'} scope-rename-lists-both-paths")
+            if changed is None:
+                rename_detail = "scratch diff failed"
+            else:
+                old_listed = "lib_guard.ex" in changed
+                new_listed = "lib_renamed.ex" in changed
+                rename_ok = old_listed and new_listed and len(set(changed)) == 2
+                rename_detail = f"paths={len(changed)}, old listed={old_listed}, new listed={new_listed}"
+    except subprocess.CalledProcessError as error:
+        rename_detail = f"git {error.cmd[3]} exit={error.returncode}"
+    except OSError as error:
+        rename_detail = f"scratch repo operation failed ({type(error).__name__})"
+    report("scope-rename-lists-both-paths", rename_ok, rename_detail)
 
     # The expected sets are derived from MATRIX; an emptied or re-anchored
     # MATRIX must not let the completeness scenarios pass vacuously.
     anchors_ok = resolver_expected != [] and telemetry_expected != []
-    checks.append(("scope-matrix-anchors-nonempty", anchors_ok))
-    print(f"{label}: {'PASS' if anchors_ok else 'FAIL'} scope-matrix-anchors-nonempty")
+    report(
+        "scope-matrix-anchors-nonempty", anchors_ok,
+        f"resolver cells={len(resolver_expected)}, telemetry cells={len(telemetry_expected)}",
+    )
 
     failed = [name for name, ok in checks if not ok]
     if failed:
