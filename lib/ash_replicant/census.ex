@@ -44,8 +44,12 @@ defmodule AshReplicant.Census do
     defstruct @enforce_keys
 
     @type check :: :destination | :contract | :checkpoint | :coverage
-    @type verdict :: :pass | {:drift, atom()} | {:fault, atom()}
-    @type state :: :healthy | {:drifted, check(), atom()} | {:faulted, check(), atom()}
+    @type verdict :: :pass | :not_ready | {:drift, atom()} | {:fault, atom()}
+    @type state ::
+            :healthy
+            | :not_ready
+            | {:drifted, check(), atom()}
+            | {:faulted, check(), atom()}
     @type t :: %__MODULE__{state: state(), checks: [{check(), verdict()}]}
   end
 
@@ -103,6 +107,9 @@ defmodule AshReplicant.Census do
       fault = Enum.find(checks, fn {_check, verdict} -> match?({:fault, _}, verdict) end) ->
         {check, {:fault, reason}} = fault
         {:faulted, check, reason}
+
+      Keyword.get(checks, :checkpoint) == :not_ready ->
+        :not_ready
 
       Enum.all?(checks, fn {_check, verdict} -> verdict == :pass end) ->
         :healthy
@@ -200,7 +207,7 @@ defmodule AshReplicant.Census do
 
   defp safe_check(checker) do
     case checker.() do
-      :pass -> :pass
+      verdict when verdict in [:pass, :not_ready] -> verdict
       {:drift, reason} when is_atom(reason) -> {:drift, reason}
       {:fault, reason} when is_atom(reason) -> {:fault, reason}
       _other -> {:fault, :census_checker_fault}
@@ -218,14 +225,12 @@ defmodule AshReplicant.Census do
       config.checkpoint_resource
       |> Ash.Query.filter(slot_name == ^slot_name)
 
-    # The census read binds the ADMITTED dynamic repo (the process-dictionary
-    # routing — Destination.with_repo_binding/2); the owner's process is not
-    # otherwise bound and the static module would read the wrong database on
-    # a dynamic-repo host.
-    # The census read binds the ADMITTED dynamic repo (the process-dictionary
-    # routing — Destination.with_repo_binding/2); the owner's process is not
-    # otherwise bound and the static module would read the wrong database on
-    # a dynamic-repo host.
+    # Sample before reading so a bind that commits during this check cannot
+    # turn a pre-bind read into a fault. The same generation retains the
+    # committed marker through reconnects.
+    first_bind_complete? = :atomics.get(config.first_bind, 1) == 1
+
+    # Read through the admitted dynamic repo, even before the first bind.
     case AshReplicant.Destination.with_repo_binding(config, fn ->
            Ash.read(query,
              authorize?: false,
@@ -234,6 +239,7 @@ defmodule AshReplicant.Census do
          end) do
       {:ok, rows} ->
         case classify_checkpoint(rows, checkpoint_filter(config), config.source_contract.manifest) do
+          {:fault, :checkpoint_unbound} when not first_bind_complete? -> :not_ready
           :pass -> classify_witness(config, rows)
           verdict -> verdict
         end

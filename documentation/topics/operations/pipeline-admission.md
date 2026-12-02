@@ -78,6 +78,8 @@ replication-set membership, column mappings and types, and replica identity.
 
 Any drift halts the temporary pipeline immediately and freezes checkpoint
 advance. Source and Repo faults and checker timeouts count as failures.
+An unbound checkpoint observed before the first bind leaves the pipeline
+catching up. An unbound checkpoint observed after that bind counts as a failure.
 
 A healthy run resets the counter. Reaching the configured consecutive fault
 budget halts with `:census_unverifiable`. Census telemetry carries only `slot_name`,

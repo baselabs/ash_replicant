@@ -275,7 +275,10 @@ defmodule AshReplicant.Sink.Impl do
           timeout: @snapshot_transaction_timeout
         )
 
-      scrub_bind_result(result, config)
+      case scrub_bind_result(result, config) do
+        :ok -> :atomics.put(config.first_bind, 1, 1)
+        error -> error
+      end
     end
   rescue
     e -> {:error, Error.scrub(e, config.checkpoint_resource, :bind)}

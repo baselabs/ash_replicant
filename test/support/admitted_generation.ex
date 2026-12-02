@@ -63,6 +63,7 @@ defmodule AshReplicant.Test.AdmittedGeneration do
         Keyword.get_lazy(opts, :delivery_run, fn ->
           :crypto.strong_rand_bytes(State.id_bytes())
         end),
+      first_bind: :atomics.new(1, []),
       owner: Keyword.get(opts, :owner, placeholder_owner())
     }
 

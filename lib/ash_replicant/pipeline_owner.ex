@@ -436,6 +436,9 @@ defmodule AshReplicant.PipelineOwner do
     if Lease.accepting?(), do: apply_running_report(report, state), else: shutdown(state)
   end
 
+  defp apply_running_report(%{state: :not_ready}, state),
+    do: {:noreply, schedule_next_census(%{state | last_census: :not_ready})}
+
   defp apply_running_report(%{state: :healthy}, state) do
     Telemetry.event(
       [:ash_replicant, :census, :passed],

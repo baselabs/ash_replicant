@@ -294,6 +294,89 @@ defmodule AshReplicant.CensusDriftTest do
     assert :ok = AshReplicant.stop_supervised(@slot)
   end
 
+  test "census defers an unbound checkpoint until the first bind commits" do
+    ref = attach()
+    barrier = hold_first_bind()
+
+    assert {:ok, owner} =
+             start(interval_ms: 60_000, jitter_ratio: 0.0, max_consecutive_faults: 1)
+
+    assert_receive {:first_bind_held, ^barrier, binder}, 15_000
+
+    try do
+      :ok = observe_census_results(owner)
+      token = trigger_census(owner)
+      assert_receive {:observed_census, ^token, state}, 15_000
+      assert state == :not_ready
+      assert %{last_census: :not_ready, consecutive_faults: 0} = :sys.get_state(owner)
+    after
+      send(binder, {:release_first_bind, barrier})
+    end
+
+    assert_receive {:census, ^ref, [:replicant, :connection, :slot_active], %{}}, 15_000
+
+    # Remove the committed row before the first healthy census. Binding itself
+    # must arm fault accounting, even when no census has seen the row yet.
+    assert %{num_rows: 1} =
+             Marquee.q!("DELETE FROM ash_replicant_checkpoints WHERE slot_name = $1", [@slot])
+
+    token = trigger_census(owner)
+    assert_receive {:observed_census, ^token, state}, 15_000
+    assert state == {:faulted, :checkpoint, :checkpoint_unbound}
+
+    assert_receive {:census, ^ref, [:ash_replicant, :census, :halted],
+                    %{reason: :census_unverifiable}},
+                   15_000
+  end
+
+  defp hold_first_bind do
+    barrier = make_ref()
+    handler = {__MODULE__, barrier}
+    parent = self()
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ash_replicant, :sink, :session_identity_accepted],
+        fn _event, _measurements, _metadata, _config ->
+          :telemetry.detach(handler)
+          monitor = Process.monitor(parent)
+          send(parent, {:first_bind_held, barrier, self()})
+
+          receive do
+            {:release_first_bind, ^barrier} -> :ok
+            {:DOWN, ^monitor, :process, ^parent, _reason} -> :ok
+          end
+
+          Process.demonitor(monitor, [:flush])
+        end,
+        nil
+      )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+    barrier
+  end
+
+  defp observe_census_results(owner) do
+    observer = fn
+      parent, {:in, {:census_result, token, %{state: state}}}, _owner ->
+        send(parent, {:observed_census, token, state})
+        parent
+
+      parent, _event, _owner ->
+        parent
+    end
+
+    :sys.install(owner, {observer, self()})
+  end
+
+  defp trigger_census(owner) do
+    %{census_timer: %{token: token, timer: timer}} = :sys.get_state(owner)
+    Process.cancel_timer(timer)
+    send(owner, {:census_tick, token})
+    token
+  end
+
   for iteration <- 1..50 do
     @tag timeout: 120_000
     test "a busy real stream keeps passing the census, iteration #{iteration}" do

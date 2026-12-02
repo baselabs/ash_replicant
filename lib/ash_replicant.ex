@@ -816,6 +816,7 @@ defmodule AshReplicant do
         # returns the same consistent point — deriving this from the slot, the
         # sink, or the LSN would defeat exactly that.
         delivery_run: :crypto.strong_rand_bytes(State.id_bytes()),
+        first_bind: :atomics.new(1, []),
         owner: owner_pid
       }
 
@@ -1034,6 +1035,7 @@ defmodule AshReplicant do
          true <- Map.get(config, :delivery_run) == generation.delivery_run,
          true <- Map.get(config, :code_fingerprint) == generation.code_fingerprint,
          true <- Map.get(config, :sink_config_digest) == generation.sink_config_digest,
+         true <- Map.get(config, :first_bind) == generation.first_bind,
          true <- config.authorize? == false do
       :ok
     else
@@ -1071,6 +1073,7 @@ defmodule AshReplicant do
       delivery_run: generation.delivery_run,
       code_fingerprint: generation.code_fingerprint,
       sink_config_digest: generation.sink_config_digest,
+      first_bind: generation.first_bind,
       authorize?: false
     })
   end

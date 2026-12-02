@@ -101,6 +101,7 @@ defmodule AshReplicant.Destination do
       :source_set,
       :dynamic_repo,
       :delivery_run,
+      :first_bind,
       :owner
     ]
     defstruct @enforce_keys
@@ -122,6 +123,7 @@ defmodule AshReplicant.Destination do
             source_set: AshReplicant.SourceSet.t(),
             dynamic_repo: atom() | pid(),
             delivery_run: binary(),
+            first_bind: :atomics.atomics_ref(),
             owner: pid()
           }
   end
