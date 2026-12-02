@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-02
+
 ### Added
 
 - Forward `receive_timeout` to Replicant. Set a timeout in milliseconds to recover
@@ -2104,7 +2106,8 @@ sensitive-column verification.
   `usage-rules.md`, `CONTRIBUTING.md`, `LICENSE`, `NOTICE`; tracked charter at
   `docs/CHARTER.md`.
 
-[Unreleased]: https://github.com/baselabs/ash_replicant/compare/baselabs_ash_replicant-v3.0.1...HEAD
+[Unreleased]: https://github.com/baselabs/ash_replicant/compare/baselabs_ash_replicant-v4.0.0...HEAD
+[4.0.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v4.0.0
 [3.0.1]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v3.0.1
 [3.0.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v3.0.0
 [2.1.0]: https://github.com/baselabs/ash_replicant/tree/baselabs_ash_replicant-v2.1.0

@@ -5,7 +5,7 @@
 defmodule AshReplicant.MixProject do
   use Mix.Project
 
-  @version "3.0.1"
+  @version "4.0.0"
   @source_url "https://github.com/baselabs/ash_replicant"
   @ash_requirement ">= 3.38.1 and < 4.0.0-0"
   @replicant_requirement ">= 3.0.0 and < 4.0.0-0"
