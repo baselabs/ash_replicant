@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** Require Replicant `>= 4.0.0 and < 5.0.0-0`. Replicant rejects
+  unknown and duplicate keys in its nested start settings. AshReplicant
+  forwards `go_forward_only:` as a boolean and keeps accepting `nil` and
+  `:disabled` as false. See the
+  [upgrade guide](documentation/how-to/upgrade.md#upgrade-to-50).
+
 ## [4.1.0] - 2026-12-02
 
 ### Added

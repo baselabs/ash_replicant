@@ -9,6 +9,15 @@ SPDX-License-Identifier: MIT
 Use this guide to migrate existing checkpoint and sink declarations. Back up
 the destination before changing a deployed pipeline.
 
+## Upgrade to 5.0
+
+Resolve dependencies using the [compatibility table](../topics/about/compatibility.md).
+Replicant rejects unknown or duplicate keys in the nested `snapshot:`,
+`batch_delivery:`, `streaming:`, and `streaming[:spill]` settings. Keep one
+entry per supported key. AshReplicant still treats `nil` and `:disabled` as
+`false` for `go_forward_only:`. For direct calls to Replicant, follow its
+[start option migration](https://hexdocs.pm/replicant/4.0.0/upgrade.html#correct-start-options).
+
 ## Upgrade to 3.0
 
 Remove unknown or duplicate options from `AshReplicant.start_link/1`,

@@ -12,6 +12,7 @@ defmodule AshReplicant.SourceSetTest do
 
   alias AshReplicant.SourceSet
   alias AshReplicant.Test.Marquee.Sink
+  alias AshReplicant.Test.Messages
   alias Replicant.Config
 
   test "an absent decoder defaults to pgoutput with the publication rule" do
@@ -24,6 +25,62 @@ defmodule AshReplicant.SourceSetTest do
   test "a publication list normalizes unchanged" do
     assert {:ok, set} = normalize(publication: ["a", "b"])
     assert set.publication == ["a", "b"]
+  end
+
+  test "go-forward intent reaches Replicant as a boolean" do
+    opts = [sink: Sink, connection: [database: "postgres"], publication: "orders_pub"]
+
+    for {value, expected} <- [{true, true}, {false, false}, {nil, false}, {:disabled, false}] do
+      start_opts = Keyword.put(opts, :go_forward_only, value)
+      assert :ok = SourceSet.validate_start_options(start_opts)
+
+      transport = SourceSet.transport_options(start_opts, Sink, "source_set_fixture")
+      assert Keyword.fetch!(transport, :go_forward_only) == expected
+      assert {:ok, %{go_forward_only: ^expected}} = Config.validate(transport)
+    end
+
+    transport = SourceSet.transport_options(opts, Sink, "source_set_fixture")
+    refute Keyword.has_key?(transport, :go_forward_only)
+    assert {:ok, %{go_forward_only: false}} = Config.validate(transport)
+  end
+
+  test "Replicant validates the pgoutput transport groups and snapshot modes" do
+    sink = Code.ensure_loaded!(Messages.Sink)
+
+    opts = [
+      sink: sink,
+      connection: [hostname: "127.0.0.1", port: 1, database: "postgres"],
+      publication: ["orders_pub", "items_pub"],
+      decoder: :pgoutput,
+      origin: :none,
+      batch_delivery: [max_transactions: 5, max_delay_ms: 25],
+      streaming: [max_concurrent_txns: 2, spill: [dir: "spill", max_spill_bytes: 1_024]],
+      max_inflight_lag: 512,
+      receive_timeout: 5_000,
+      max_command_retries: 2,
+      failover: true
+    ]
+
+    for snapshot <- [false, true, [mode: :incremental, chunk_rows: 50, max_pending_chunks: 2]] do
+      start_opts = Keyword.put(opts, :snapshot, snapshot)
+      assert :ok = SourceSet.validate_start_options(start_opts)
+
+      transport = SourceSet.transport_options(start_opts, sink, "source_set_fixture")
+
+      for {key, value} <- start_opts do
+        assert Keyword.fetch!(transport, key) == value
+      end
+
+      assert {:ok, %{slot_name: "source_set_fixture", snapshot: ^snapshot, messages: true}} =
+               Config.validate(transport)
+
+      transport =
+        start_opts
+        |> Keyword.put(:messages, false)
+        |> SourceSet.transport_options(sink, "source_set_fixture")
+
+      assert {:ok, %{messages: false}} = Config.validate(transport)
+    end
   end
 
   test "the receive watchdog option reaches Replicant unchanged" do
@@ -160,6 +217,12 @@ defmodule AshReplicant.SourceSetTest do
 
         assert {:ok, admitted} = start_with(own)
         assert admitted[:decoder] == decoder
+
+        transport = SourceSet.transport_options(admitted, Sink, "source_set_fixture")
+
+        assert {:ok, %{decoder: ^decoder}} = Config.validate(transport)
+        assert Keyword.fetch!(transport, key) == ["x"]
+        refute Keyword.has_key?(transport, :source_identity)
 
         for {other_decoder, other_key} <- SourceSet.table_set_keys(),
             other_decoder != decoder do

@@ -18,7 +18,8 @@ that runs for each admitted pipeline.
 - `:source_identity`. Expected actual replication-session identity (required),
   containing nonempty `:system_identifier` and `:database` strings. A mismatch
   rejects the session before checkpoint lookup with a value-free structural error.
-- `:go_forward_only`. Passed to `Replicant.start_link/1`.
+- `:go_forward_only`. Set to `true` to start without backfill. All other values,
+  including `nil` and `:disabled`, disable go-forward startup.
 - `:snapshot`. `false` disables snapshots, `true` selects Replicant's v1
   snapshot, and `[mode: :incremental, chunk_rows: n, max_pending_chunks: n]`
   selects sink-owned incremental backfill. Both modes are physically effect-once
@@ -33,7 +34,7 @@ that runs for each admitted pipeline.
   with an integer from 2 to 4,294,967,295 milliseconds. Defaults to `:infinity` (off).
   The effective deadline can increase based on the source session's
   `wal_sender_timeout`. See the
-  [Replicant receive watchdog guide](https://hexdocs.pm/replicant/3.0.0/recover.html#recover-a-silent-stream).
+  [Replicant receive watchdog guide](https://hexdocs.pm/replicant/4.0.0/recover.html#recover-a-silent-stream).
 - `:decoder` and `:replication_sets`. select `:pgoutput` (the default)
   or `:pglogical`. The latter requires replication set names. An unsupported
   decoder or missing or malformed table-set option returns
@@ -84,7 +85,7 @@ and metadata.
 The receive watchdog uses `[:replicant, :connection, :health]`, `:receive_timeout`,
 and `:slot_release_wait` for probes, missed reply deadlines, and waits for the slot
 after a watchdog reconnect. See the
-[Replicant event reference](https://hexdocs.pm/replicant/3.0.0/Replicant.Telemetry.html)
+[Replicant event reference](https://hexdocs.pm/replicant/4.0.0/Replicant.Telemetry.html)
 for measurements and metadata.
 
 ## Continuous invariant census

@@ -38,9 +38,9 @@ idempotency, and provenance contracts landed.
 
 ## Decision
 
-- The public dependency is `>= 1.2.3 and < 2.0.0-0`. CI resolves exact 1.2.3 as
-  the compatibility floor and the selector-free current lock, presently 1.2.3,
-  as separate mandatory cells. *(Amended 2026-09-29: the floor and lock moved to
+- The original public dependency was `>= 1.2.3 and < 2.0.0-0`. CI resolved exact
+  1.2.3 as the compatibility floor and the selector-free lock as separate
+  mandatory cells. *(Amended 2026-09-29: the floor and lock moved to
   1.3.0 — Replicant 1.3.0's `lsn_from_string/1` contract change and casting
   fixes; see ADR-0002's 2026-09-29 amendment.)*
 - Production activation requires an operator-pinned PostgreSQL system identifier
@@ -78,8 +78,8 @@ idempotency, and provenance contracts landed.
   Replicant mode only after its own destination-side contract lands. Replicant
   1.2.3's append-WAL retention is additionally mandatory for append sinks.
 - Rolling back AshReplicant code does not require moving Replicant tags. The safe
-  Replicant floor is 1.2.3; selecting an earlier 1.x package reintroduces
-  data-integrity or value-safety defects and is not an admitted rollback.
+  floor for the original Replicant 1.x rollout was 1.2.3. Earlier 1.x packages
+  reintroduce data-integrity or value-safety defects.
 - ADR-0007 carries the durable checkpoint binding required for source-bound
   effect-once semantics; this ADR continues to own the replication-session
   comparison that precedes it.
@@ -103,10 +103,10 @@ It also moved the Postgrex requirement to `~> 0.23`.
 
 ## Amendment (2026-12-02)
 
-The public dependency is `>= 3.1.0 and < 4.0.0-0`. The adapter forwards
-`receive_timeout` for intake recovery and `origin` for WAL origin selection.
-Replicant 3.0.0 ignores `origin`, so the dependency floor must admit only
-versions that honor it.
+The public dependency is `>= 4.0.0 and < 5.0.0-0`. Replicant validates
+start options against closed key lists. The adapter forwards `receive_timeout`
+for intake recovery and `origin` for WAL origin selection, and normalizes
+`go_forward_only` to a boolean using the adapter's existing start semantics.
 
 The source release probe refuses pgoutput local-only filtering before the
 session identity callback can bind a checkpoint. The contract includes the
@@ -117,9 +117,9 @@ for transport options and events.
 
 ## Evidence
 
-- `mix.lock` records Replicant 1.2.3 and Postgrex 0.22.4 from Hex.
-- CI's compatibility matrix resolves exact Replicant 1.2.3 and selector-free
-  current Replicant independently and asserts both versions.
+- The original qualification used Replicant 1.2.3 and Postgrex 0.22.4 from Hex.
+- The compatibility matrix verifies the exact floor and selector-free lock
+  independently. See the [current locks](../../documentation/topics/about/compatibility.md).
 - The release-contract checker verifies the Hex lock, public dependency shape,
   `SessionIdentity`, callback, and connection-order source from the fetched package.
 - Live PostgreSQL integration tests prove identity-before-checkpoint and v1

@@ -54,7 +54,8 @@ defmodule AshReplicant do
     * `:source_identity` — required PostgreSQL system/database identity expected
       from the actual replication session, as
       `[system_identifier: "...", database: "..."]`.
-    * `:go_forward_only` — passed through to `Replicant.start_link/1`.
+    * `:go_forward_only` enables go-forward startup without backfill when set to
+      `true`. All other values, including `nil` and `:disabled`, disable it.
     * `:decoder` and `:replication_sets` — the default `:pgoutput` decoder
       uses `:publication`; `:pglogical` uses `:replication_sets`. A missing
       or malformed table set or unsupported option returns

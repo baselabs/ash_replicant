@@ -128,6 +128,7 @@ defmodule AshReplicant.SourceSet do
     opts
     |> Keyword.take(@replicant_option_keys ++ @removed_options)
     |> Keyword.merge(slot_name: slot_name, sink: sink)
+    |> Keyword.replace_lazy(:go_forward_only, &(&1 == true))
     |> default_messages(sink)
   end
 
