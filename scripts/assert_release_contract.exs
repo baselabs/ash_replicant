@@ -276,6 +276,13 @@ defmodule AshReplicant.ReleaseContract do
   mix ecto.migrate
   """
 
+  @workflow_parser_run """
+  if ! python3 -c 'import yaml' 2>/dev/null; then
+    sudo apt-get update -q
+    sudo apt-get install -y -q --no-install-recommends python3-yaml
+  fi
+  """
+
   @mutation_base ~S"""
   if git fetch --no-tags --quiet origin main; then
     sha="$(git rev-parse --verify FETCH_HEAD)"
@@ -414,9 +421,20 @@ defmodule AshReplicant.ReleaseContract do
     "mutation_base" => "${{ steps.base.outputs.sha }}"
   }
 
+  @quick_gate_steps [
+    {:uses, @checkout, %{"persist-credentials" => false}},
+    {:run, String.trim(@workflow_parser_run)},
+    {:uses, @toolchain_action, :absent, %{"id" => "toolchain"}},
+    {:uses, @beam_action, @runtime_inputs},
+    {:run, "python3 scripts/covering_parity.py gate"},
+    {:run, ~s(scripts/ci/postgres-lanes.sh >> "$GITHUB_OUTPUT"), %{"id" => "lanes"}}
+  ]
+
   @job_steps %{
     "gate" => [
       {:uses, @checkout, %{"persist-credentials" => false}},
+      {:run, String.trim(@workflow_parser_run)},
+      {:run, "python3 scripts/covering_parity.py check"},
       {:uses, @toolchain_action, :absent, %{"id" => "toolchain"}},
       {:uses, @beam_action, @runtime_inputs},
       {:run, ~s(scripts/ci/postgres-lanes.sh >> "$GITHUB_OUTPUT"), %{"id" => "lanes"}},
@@ -1869,8 +1887,8 @@ defmodule AshReplicant.ReleaseContract do
         Enum.sort(Map.keys(gate)) == @job_keys["gate"] and
         gate["env"] == @gate_env and
         gate["outputs"] == Map.take(@gate_outputs, ["engine_major", "decoder"]) and
-        Enum.map(gate["steps"], &step_signature/1) == Enum.take(@job_steps["gate"], 5),
-      "Quick must pass the same source gate before building or testing"
+        Enum.map(gate["steps"], &step_signature/1) == @quick_gate_steps,
+      "Quick must run the declared covering gate before building or testing"
     )
 
     assert(

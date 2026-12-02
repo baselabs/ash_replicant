@@ -40,17 +40,18 @@ SHA to a `kci/` ref beforehand.
 1. Create a feature branch from `main`.
 2. Make your changes with clear, descriptive commit messages.
 3. Commit and qualify the covering checks through the CI-only route above. The commands
-   below describe the CI gates; they do not authorize a local build or test.
-   Quick and qualification start with the edit-computable gate. It checks the PostgreSQL
-   declarations and runs the same source checks before starting product builds or services.
+   below run in CI. Both workflows finish the source gate before starting product builds
+   or services.
 
-```bash
-scripts/with-release-runtime.sh scripts/ci/check-source.sh
-```
+Quick runs `python3 scripts/covering_parity.py gate` to execute the commands in
+`.github/covering.toml` in order. Qualification runs each command as a separate step.
+The first command, `python3 scripts/covering_parity.py check`, verifies the declaration
+against the qualification workflow.
 
+Both gates verify the PostgreSQL declarations and exercise the source checkers.
 The source checks cover Mix format, strict Credo, Sobelow, REUSE, committed dependency
 locks, unused dependencies, both advisory feeds, fixture hygiene, and the release and
-package declarations. Qualification also exercises the source checkers in the gate.
+package declarations.
 
 The build proofs check warnings-as-errors compilation, Spark formatting and generated
 cheat sheets, the compiled destination participant example, migration and resource

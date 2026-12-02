@@ -2,8 +2,9 @@
 #
 # SPDX-License-Identifier: MIT
 
-# Qualification is called from ci.yml. Quick runs the same gate through the source check.
+# ci.yml calls qualification. Quick runs the declared commands through the parity helper.
 gate = [
+  "python3 scripts/covering_parity.py check",
   "scripts/toolchain.sh --self-test",
   { run = "scripts/ci/check-source.sh", env = { MIX_ENV = "test", MIX_OS_CONCURRENCY_LOCK = "0" } },
   { run = "scripts/test-release-contract.sh --source", env = { MIX_ENV = "test", MIX_OS_CONCURRENCY_LOCK = "0" } },
@@ -12,6 +13,11 @@ gate = [
   "scripts/run-mutation-gates.py --self-test",
 ]
 setup = ["actions/checkout", "erlef/setup-beam"]
+
+[[ci_only]]
+job = "qualification/gate"
+step = "Install the workflow parser on hosted runners when needed"
+reason = "Installs an Ubuntu system package on a hosted runner if its system Python lacks PyYAML."
 
 [[ci_only]]
 job = "qualification/gate"

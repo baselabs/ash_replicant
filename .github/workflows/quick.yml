@@ -24,8 +24,8 @@ jobs:
   gate:
     name: Edit-computable gate
     runs-on: ubuntu-24.04
-    # Green run 46831173211: checkout, runtime and combined mix check 5m02s (includes product build).
-    timeout-minutes: 11
+    # Green run 45895179176: qualification gate budget 12m00s for the same source checks and self-tests.
+    timeout-minutes: 24
     env:
       GATE_CLASS: edit-computable
       MIX_ENV: test
@@ -37,20 +37,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install the workflow parser on hosted runners when needed
+        run: |
+          if ! python3 -c 'import yaml' 2>/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends python3-yaml
+          fi
       - uses: ./.github/actions/toolchain
         id: toolchain
       - uses: ./.github/actions/beam
         with:
           elixir: ${{ steps.toolchain.outputs.elixir }}
           otp: ${{ steps.toolchain.outputs.otp }}
+      - name: Run the declared covering gate
+        run: python3 scripts/covering_parity.py gate
       - name: Export the PostgreSQL proof inventory
         id: lanes
         run: scripts/ci/postgres-lanes.sh >> "$GITHUB_OUTPUT"
-      - name: Check format, dependency locks, lint and release declarations
-        env:
-          MIX_ENV: test
-          MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
-        run: scripts/ci/check-source.sh
 
   quick:
     needs: gate

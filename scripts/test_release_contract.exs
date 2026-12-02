@@ -38,6 +38,13 @@ defmodule AshReplicant.ReleaseContractSelfTest do
   mix ecto.migrate
   """
 
+  @workflow_parser_run """
+  if ! python3 -c 'import yaml' 2>/dev/null; then
+    sudo apt-get update -q
+    sudo apt-get install -y -q --no-install-recommends python3-yaml
+  fi
+  """
+
   @mutation_base ~S"""
   if git fetch --no-tags --quiet origin main; then
     sha="$(git rev-parse --verify FETCH_HEAD)"
@@ -94,6 +101,8 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
   @job_commands %{
     "gate" => [
+      String.trim(@workflow_parser_run),
+      "python3 scripts/covering_parity.py check",
       ~s(scripts/ci/postgres-lanes.sh >> "$GITHUB_OUTPUT"),
       "scripts/ci/check-source.sh",
       "scripts/test-release-contract.sh --source",
@@ -766,7 +775,9 @@ defmodule AshReplicant.ReleaseContractSelfTest do
           {@workflow, "gate", "      GATE_CLASS: edit-computable\n", ""},
           {@quick, "gate", "      GATE_CLASS: edit-computable\n", ""},
           {@quick, "quick", "    needs: gate\n", ""},
-          {@quick, "gate", "scripts/ci/check-source.sh", "true"},
+          {@quick, "gate", "sudo apt-get install -y -q --no-install-recommends python3-yaml",
+           "true"},
+          {@quick, "gate", "python3 scripts/covering_parity.py gate", "true"},
           {@quick, "quick", "scripts/assert-release-contract.sh --build", "true"},
           {@quick, "quick", "scripts/test-release-contract.sh --build", "true"},
           {@workflow, "release-artifact", "    needs: gate\n", ""},
@@ -1072,7 +1083,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       {@publish, "upload", 90},
       {@publish, "read-back", 90},
       {@drift, "report", 24},
-      {@quick, "gate", 11},
+      {@quick, "gate", 24},
       {@quick, "quick", 29}
     ]
 
