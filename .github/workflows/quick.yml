@@ -24,7 +24,8 @@ jobs:
   gate:
     name: Edit-computable gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 90 # no green run yet
+    # Green run 46991456870: covering gate 6m17s.
+    timeout-minutes: 13
     env:
       GATE_CLASS: edit-computable
       MIX_ENV: test

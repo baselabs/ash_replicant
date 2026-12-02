@@ -1083,7 +1083,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
       {@publish, "upload", 90},
       {@publish, "read-back", 90},
       {@drift, "report", 24},
-      {@quick, "gate", 90},
+      {@quick, "gate", 13},
       {@quick, "quick", 29}
     ]
 
