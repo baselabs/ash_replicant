@@ -101,9 +101,7 @@ defmodule AshReplicant.DecoderAdmissionTest do
 
     TestRepo.query!("DROP TABLE IF EXISTS #{@mirror_table}")
 
-    TestRepo.query!(
-      "CREATE TABLE #{@mirror_table} (id text primary key, note text, body text)"
-    )
+    TestRepo.query!("CREATE TABLE #{@mirror_table} (id text primary key, note text, body text)")
 
     TestRepo.query!(
       "DELETE FROM ash_replicant_checkpoints WHERE slot_name = $1",
