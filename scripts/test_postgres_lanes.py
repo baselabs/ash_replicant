@@ -6,7 +6,6 @@
 
 import copy
 import json
-import os
 import re
 from pathlib import Path
 import shutil
@@ -115,15 +114,12 @@ class PostgresLanesTest(unittest.TestCase):
         result = self.read()
         self.assertEqual(result.returncode, 0, result.stderr)
         expected = json.loads(result.stdout)
-        output = self.root / "github-output"
         result = subprocess.run(
             [str(READER), "", str(self.root)],
-            env=dict(os.environ, GITHUB_OUTPUT=str(output)),
             check=False, capture_output=True, text=True, timeout=30,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "")
-        records = [line.split("=", 1) for line in output.read_text().splitlines()]
+        records = [line.split("=", 1) for line in result.stdout.splitlines()]
         self.assertEqual([key for key, _value in records],
                          ["engine_major", "compatibility_proofs", "decoder", "mutation", "checks"])
         for key, value in records:

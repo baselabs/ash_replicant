@@ -115,6 +115,6 @@ else
   for key in engine_major compatibility_proofs decoder mutation checks; do
     value="$(jq -c --arg key "$key" '.[$key]' <<< "$result")"
     if [[ "$key" == engine_major ]]; then value="$(jq -r '.engine_major' <<< "$result")"; fi
-    printf '%s=%s\n' "$key" "$value" >> "${GITHUB_OUTPUT:?}"
+    printf '%s=%s\n' "$key" "$value"
   done
 fi

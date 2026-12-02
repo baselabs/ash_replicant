@@ -295,6 +295,7 @@ defmodule AshReplicant.ReleaseContract do
   """
 
   @test_env %{"MIX_ENV" => "test", "MIX_OS_CONCURRENCY_LOCK" => "0"}
+  @gate_env Map.put(@test_env, "GATE_CLASS", "edit-computable")
 
   @compiled_contract_steps [
     "mix compile --warnings-as-errors",
@@ -344,7 +345,7 @@ defmodule AshReplicant.ReleaseContract do
   ]
 
   @job_env %{
-    "gate" => @test_env,
+    "gate" => @gate_env,
     "test-build" => @test_env,
     "mutations" => @test_env,
     "no-database" =>
@@ -418,9 +419,9 @@ defmodule AshReplicant.ReleaseContract do
       {:uses, @checkout, %{"persist-credentials" => false}},
       {:uses, @toolchain_action, :absent, %{"id" => "toolchain"}},
       {:uses, @beam_action, @runtime_inputs},
-      {:run, "scripts/ci/postgres-lanes.sh", %{"id" => "lanes"}},
-      {:run, "scripts/ci/check-source.sh"},
-      {:run, "scripts/test-release-contract.sh --source"},
+      {:run, ~s(scripts/ci/postgres-lanes.sh >> "$GITHUB_OUTPUT"), %{"id" => "lanes"}},
+      {:run, "scripts/ci/check-source.sh", %{"env" => @test_env}},
+      {:run, "scripts/test-release-contract.sh --source", %{"env" => @test_env}},
       {:run, "scripts/test-prepush.sh"},
       {:run, "python3 -B -m unittest discover -v -s scripts -p 'test_qualify.py'"},
       {:run, "scripts/run-mutation-gates.py --self-test"},
@@ -1866,7 +1867,7 @@ defmodule AshReplicant.ReleaseContract do
       Enum.sort(Map.keys(jobs)) == ["gate", "quick"] and
         jobs["quick"]["needs"] == "gate" and
         Enum.sort(Map.keys(gate)) == @job_keys["gate"] and
-        gate["env"] == @test_env and
+        gate["env"] == @gate_env and
         gate["outputs"] == Map.take(@gate_outputs, ["engine_major", "decoder"]) and
         Enum.map(gate["steps"], &step_signature/1) == Enum.take(@job_steps["gate"], 5),
       "Quick must pass the same source gate before building or testing"

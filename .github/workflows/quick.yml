@@ -27,6 +27,7 @@ jobs:
     # Green run 46831173211: checkout, runtime and combined mix check 5m02s (includes product build).
     timeout-minutes: 11
     env:
+      GATE_CLASS: edit-computable
       MIX_ENV: test
       MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
     outputs:
@@ -42,10 +43,13 @@ jobs:
         with:
           elixir: ${{ steps.toolchain.outputs.elixir }}
           otp: ${{ steps.toolchain.outputs.otp }}
-      - name: Validate PostgreSQL declarations
+      - name: Export the PostgreSQL proof inventory
         id: lanes
-        run: scripts/ci/postgres-lanes.sh
+        run: scripts/ci/postgres-lanes.sh >> "$GITHUB_OUTPUT"
       - name: Check format, dependency locks, lint and release declarations
+        env:
+          MIX_ENV: test
+          MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
         run: scripts/ci/check-source.sh
 
   quick:

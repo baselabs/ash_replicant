@@ -31,6 +31,7 @@ jobs:
     # Green run 45895179176: source gate budget 12m00s (contract self-tests 8m32s plus 3m28s for other checks).
     timeout-minutes: 24
     env:
+      GATE_CLASS: edit-computable
       MIX_ENV: test
       MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
     outputs:
@@ -51,12 +52,18 @@ jobs:
           elixir: ${{ steps.toolchain.outputs.elixir }}
           otp: ${{ steps.toolchain.outputs.otp }}
       # Green run 46744801424: the standalone PostgreSQL declarations job took 0m28s.
-      - name: Generate proof inventory and validate PostgreSQL declarations
+      - name: Export the PostgreSQL proof inventory
         id: lanes
-        run: scripts/ci/postgres-lanes.sh
+        run: scripts/ci/postgres-lanes.sh >> "$GITHUB_OUTPUT"
       - name: Check format, dependency locks, lint and release declarations
+        env:
+          MIX_ENV: test
+          MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
         run: scripts/ci/check-source.sh
       - run: scripts/test-release-contract.sh --source
+        env:
+          MIX_ENV: test
+          MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
       - run: scripts/test-prepush.sh
       - run: python3 -B -m unittest discover -v -s scripts -p 'test_qualify.py'
       - run: scripts/run-mutation-gates.py --self-test

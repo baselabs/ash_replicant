@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: © 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
+# Qualification is called from ci.yml. Quick runs the same gate through the source check.
+gate = [
+  "scripts/toolchain.sh --self-test",
+  { run = "scripts/ci/check-source.sh", env = { MIX_ENV = "test", MIX_OS_CONCURRENCY_LOCK = "0" } },
+  { run = "scripts/test-release-contract.sh --source", env = { MIX_ENV = "test", MIX_OS_CONCURRENCY_LOCK = "0" } },
+  "scripts/test-prepush.sh",
+  "python3 -B -m unittest discover -v -s scripts -p 'test_qualify.py'",
+  "scripts/run-mutation-gates.py --self-test",
+]
+setup = ["actions/checkout", "erlef/setup-beam"]
+
+[[ci_only]]
+job = "qualification/gate"
+step = "Read the checkout runtime"
+reason = "Writes the checkout's pinned Elixir and OTP versions to GitHub Actions outputs for runtime installation."
+
+[[ci_only]]
+job = "qualification/gate"
+step = "Refuse a runtime other than the reader names"
+reason = "Compares the hosted runner's installed runtime with the toolchain action's outputs."
+
+[[ci_only]]
+job = "qualification/gate"
+step = "Install and verify the pinned Hex client"
+reason = "Installs Hex in the hosted runner's temporary directory. The covering commands use an installed Hex client."
+
+[[ci_only]]
+job = "qualification/gate"
+step = "Export the PostgreSQL proof inventory"
+reason = "Writes matrices and the check inventory to GitHub Actions outputs. The source check validates the same PostgreSQL declarations."
+
+[[ci_only]]
+job = "qualification/gate"
+step = "Select one base for all mutation shards"
+reason = "Writes a common base revision to GitHub Actions outputs for the downstream mutation shards."
+
+[[ignore_env]]
+name = "MIX_ENV"
+reason = "The covering steps that load the Mix project or its compiled dependencies set the test environment explicitly."
+
+[[ignore_env]]
+name = "MIX_OS_CONCURRENCY_LOCK"
+reason = "The covering steps that use Mix explicitly set the same build lock workaround as the job."

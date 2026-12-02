@@ -17,7 +17,7 @@ elixir -r scripts/ci/load-source-tools.exs -e '
 pipx run --spec 'reuse[charset-normalizer]==6.3.0' reuse lint -q
 
 # Let Hex expand the same files and requirements it uses to build the archive.
-package_dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ash-replicant-package.XXXXXX")"
+package_dir="$(mktemp -d "${TMPDIR:-/tmp}/ash-replicant-package.XXXXXX")"
 trap 'rm -rf -- "$package_dir"' EXIT
 env -u ASH_REPLICANT_ASH_VERSION -u ASH_REPLICANT_REPLICANT_VERSION -u ASH_REPLICANT_ONETIME_VERSION \
   mix hex.build --unpack --output "$package_dir/unpacked"

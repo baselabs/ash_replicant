@@ -94,7 +94,7 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
   @job_commands %{
     "gate" => [
-      "scripts/ci/postgres-lanes.sh",
+      ~s(scripts/ci/postgres-lanes.sh >> "$GITHUB_OUTPUT"),
       "scripts/ci/check-source.sh",
       "scripts/test-release-contract.sh --source",
       "scripts/test-prepush.sh",
@@ -763,6 +763,8 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     end
 
     for {path, job, old, changed} <- [
+          {@workflow, "gate", "      GATE_CLASS: edit-computable\n", ""},
+          {@quick, "gate", "      GATE_CLASS: edit-computable\n", ""},
           {@quick, "quick", "    needs: gate\n", ""},
           {@quick, "gate", "scripts/ci/check-source.sh", "true"},
           {@quick, "quick", "scripts/assert-release-contract.sh --build", "true"},
