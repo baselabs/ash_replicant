@@ -2055,8 +2055,14 @@ defmodule AshReplicant.ReleaseContract do
     end
   end
 
-  defp read_dependency_source!(root, path),
-    do: root |> Path.join("deps/replicant") |> Path.join(path) |> File.read!()
+  defp read_dependency_source!(root, path) do
+    deps =
+      if Path.expand(root) == File.cwd!(),
+        do: Mix.Project.deps_path(),
+        else: Path.join(root, "deps")
+
+    [deps, "replicant", path] |> Path.join() |> File.read!()
+  end
 
   defp semantic_identity_gate?(source) do
     ast = Code.string_to_quoted!(source)

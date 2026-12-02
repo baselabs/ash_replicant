@@ -81,6 +81,7 @@ for label in exact-floors latest-compatible; do
       scripts/assert-dependency-version.sh "$package" "$requirement"
     done
     mix deps.compile --include-children mix_audit
+    scripts/assert-release-contract.sh
     mix deps.audit
   )
 done
