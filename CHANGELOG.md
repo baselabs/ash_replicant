@@ -13,9 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Check covering parity with Python's standard library. Qualification scopes
+  Mix settings to covering steps and the pinned Hex installer.
+
 ### Fixed
 
-- Disable the Mix build lock at job scope in CI to prevent intermittent hangs
+- Disable the Mix build lock in CI to prevent intermittent hangs
   with the pinned Elixir version.
 
 ### Security

@@ -38,13 +38,6 @@ defmodule AshReplicant.ReleaseContractSelfTest do
   mix ecto.migrate
   """
 
-  @workflow_parser_run """
-  if ! python3 -c 'import yaml' 2>/dev/null; then
-    sudo apt-get update -q
-    sudo apt-get install -y -q --no-install-recommends python3-yaml
-  fi
-  """
-
   @mutation_base ~S"""
   if git fetch --no-tags --quiet origin main; then
     sha="$(git rev-parse --verify FETCH_HEAD)"
@@ -101,7 +94,6 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
   @job_commands %{
     "gate" => [
-      String.trim(@workflow_parser_run),
       "python3 scripts/covering_parity.py check",
       ~s(scripts/ci/postgres-lanes.sh >> "$GITHUB_OUTPUT"),
       "scripts/ci/check-source.sh",
@@ -562,6 +554,8 @@ defmodule AshReplicant.ReleaseContractSelfTest do
           {@beam, "        WANT_ELIXIR: ${{ inputs.elixir }}\n",
            "        WANT_ELIXIR: 1.20.3-otp-29\n"},
           {@beam, "        WANT_OTP: ${{ inputs.otp }}\n", "        WANT_OTP: 29.0.5\n"},
+          {@beam, "        MIX_ENV: 'test'\n", ""},
+          {@beam, "        MIX_OS_CONCURRENCY_LOCK: \"0\"", "        MIX_OS_CONCURRENCY_LOCK: \"1\""},
           {@beam, "mix local.hex \"$hex_version\" --force", "mix local.hex --force"},
           {@toolchain, "scripts/toolchain.sh --self-test", "true"},
           {@toolchain, "scripts/toolchain.sh >>", "sh scripts/toolchain.sh >>"},
@@ -772,11 +766,11 @@ defmodule AshReplicant.ReleaseContractSelfTest do
     end
 
     for {path, job, old, changed} <- [
-          {@workflow, "gate", "      GATE_CLASS: edit-computable\n", ""},
+          {@workflow, "gate", "      GATE_CLASS: 'edit-computable'\n",
+           "      GATE_CLASS: 'edit-computable'\n      MIX_ENV: 'test'\n"},
           {@quick, "gate", "      GATE_CLASS: edit-computable\n", ""},
           {@quick, "quick", "    needs: gate\n", ""},
-          {@quick, "gate", "sudo apt-get install -y -q --no-install-recommends python3-yaml",
-           "true"},
+          {@quick, "gate", "      MIX_ENV: test\n", ""},
           {@quick, "gate", "python3 scripts/covering_parity.py gate", "true"},
           {@quick, "quick", "scripts/assert-release-contract.sh --build", "true"},
           {@quick, "quick", "scripts/test-release-contract.sh --build", "true"},

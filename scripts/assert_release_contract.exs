@@ -276,13 +276,6 @@ defmodule AshReplicant.ReleaseContract do
   mix ecto.migrate
   """
 
-  @workflow_parser_run """
-  if ! python3 -c 'import yaml' 2>/dev/null; then
-    sudo apt-get update -q
-    sudo apt-get install -y -q --no-install-recommends python3-yaml
-  fi
-  """
-
   @mutation_base ~S"""
   if git fetch --no-tags --quiet origin main; then
     sha="$(git rev-parse --verify FETCH_HEAD)"
@@ -302,7 +295,8 @@ defmodule AshReplicant.ReleaseContract do
   """
 
   @test_env %{"MIX_ENV" => "test", "MIX_OS_CONCURRENCY_LOCK" => "0"}
-  @gate_env Map.put(@test_env, "GATE_CLASS", "edit-computable")
+  @qualification_gate_env %{"GATE_CLASS" => "edit-computable"}
+  @quick_gate_env Map.merge(@qualification_gate_env, @test_env)
 
   @compiled_contract_steps [
     "mix compile --warnings-as-errors",
@@ -352,7 +346,7 @@ defmodule AshReplicant.ReleaseContract do
   ]
 
   @job_env %{
-    "gate" => @gate_env,
+    "gate" => @qualification_gate_env,
     "test-build" => @test_env,
     "mutations" => @test_env,
     "no-database" =>
@@ -427,7 +421,6 @@ defmodule AshReplicant.ReleaseContract do
 
   @quick_gate_steps [
     {:uses, @checkout, %{"persist-credentials" => false}},
-    {:run, String.trim(@workflow_parser_run)},
     {:uses, @toolchain_action, :absent, %{"id" => "toolchain"}},
     {:uses, @beam_action, @runtime_inputs},
     {:run, "python3 scripts/covering_parity.py gate"},
@@ -437,7 +430,6 @@ defmodule AshReplicant.ReleaseContract do
   @job_steps %{
     "gate" => [
       {:uses, @checkout, %{"persist-credentials" => false}},
-      {:run, String.trim(@workflow_parser_run)},
       {:run, "python3 scripts/covering_parity.py check"},
       {:uses, @toolchain_action, :absent, %{"id" => "toolchain"}},
       {:uses, @beam_action, @runtime_inputs},
@@ -1674,6 +1666,7 @@ defmodule AshReplicant.ReleaseContract do
           "name" => "Install and verify the pinned Hex client",
           "shell" => "bash",
           "working-directory" => "${{ runner.temp }}",
+          "env" => @test_env,
           "run" => @install_hex
         }
       ]
@@ -1891,7 +1884,7 @@ defmodule AshReplicant.ReleaseContract do
       Enum.sort(Map.keys(jobs)) == ["gate", "quick"] and
         jobs["quick"]["needs"] == "gate" and
         Enum.sort(Map.keys(gate)) == @job_keys["gate"] and
-        gate["env"] == @gate_env and
+        gate["env"] == @quick_gate_env and
         gate["outputs"] == Map.take(@gate_outputs, ["engine_major", "decoder"]) and
         Enum.map(gate["steps"], &step_signature/1) == @quick_gate_steps,
       "Quick must run the declared covering gate before building or testing"

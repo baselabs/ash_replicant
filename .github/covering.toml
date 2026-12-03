@@ -16,11 +16,6 @@ setup = ["actions/checkout", "erlef/setup-beam"]
 
 [[ci_only]]
 job = "qualification/gate"
-step = "Install the workflow parser on hosted runners when needed"
-reason = "Installs an Ubuntu system package on a hosted runner if its system Python lacks PyYAML."
-
-[[ci_only]]
-job = "qualification/gate"
 step = "Read the checkout runtime"
 reason = "Writes the checkout's pinned Elixir and OTP versions to GitHub Actions outputs for runtime installation."
 
@@ -43,11 +38,3 @@ reason = "Writes matrices and the check inventory to GitHub Actions outputs. The
 job = "qualification/gate"
 step = "Select one base for all mutation shards"
 reason = "Writes a common base revision to GitHub Actions outputs for the downstream mutation shards."
-
-[[ignore_env]]
-name = "MIX_ENV"
-reason = "The covering steps that load the Mix project or its compiled dependencies set the test environment explicitly."
-
-[[ignore_env]]
-name = "MIX_OS_CONCURRENCY_LOCK"
-reason = "The covering steps that use Mix explicitly set the same build lock workaround as the job."

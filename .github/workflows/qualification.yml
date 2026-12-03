@@ -31,9 +31,7 @@ jobs:
     # Green run 45895179176: source gate budget 12m00s (contract self-tests 8m32s plus 3m28s for other checks).
     timeout-minutes: 24
     env:
-      GATE_CLASS: edit-computable
-      MIX_ENV: test
-      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
+      GATE_CLASS: 'edit-computable'
     outputs:
       engine_major: ${{ steps.lanes.outputs.engine_major }}
       compatibility: ${{ steps.lanes.outputs.compatibility_proofs }}
@@ -45,12 +43,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the workflow parser on hosted runners when needed
-        run: |
-          if ! python3 -c 'import yaml' 2>/dev/null; then
-            sudo apt-get update -q
-            sudo apt-get install -y -q --no-install-recommends python3-yaml
-          fi
       - name: Check covering parity
         run: python3 scripts/covering_parity.py check
       - uses: ./.github/actions/toolchain
