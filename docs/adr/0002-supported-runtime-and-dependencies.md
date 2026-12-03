@@ -11,8 +11,8 @@ Date: 2026-08-13
 ## Status
 
 Accepted for the 1.0.0 release line. Amended September 29, October 11,
-October 28, November 5 and November 24, 2026 (the Ash security floor is now
-`>= 3.38.1 and < 4.0.0-0`). Partly superseded by
+October 28, November 5, November 24, and December 3, 2026. The Ash security
+floor is now `>= 3.39.0 and < 4.0.0-0`. Partly superseded by
 [ADR-0027](0027-postgresql-server-support.md) for source support and qualification.
 
 > **Dependency floor amendment (2026-12-02).** Postgrex is declared `~> 0.23` and
@@ -445,3 +445,15 @@ consumer. The archive job ran the publication workflow's changelog check
 against the built Hex package and confirmed that it refused a copy with an
 entry under Unreleased.
 [Qualification run 45480922218](https://github.com/baselabs/ash_replicant/actions/runs/45480922218).
+
+## Amendment (December 3, 2026): Ash security floor 3.39.0
+
+Ash is now `>= 3.39.0 and < 4.0.0-0`. Ash 3.39.0 fixes
+[negative runtime policy checks](https://osv.dev/vulnerability/EEF-CVE-2026-126333),
+[runtime policy checks with missing attributes](https://osv.dev/vulnerability/EEF-CVE-2026-135701),
+and [related-record policies in atomic bulk updates and destroys](https://osv.dev/vulnerability/EEF-CVE-2026-137159).
+
+The public requirement in `mix.exs` changes the exact-floors CI selector
+and the doctor's runtime version check. The Hex metadata and release
+contract require the same floor. The current, exact-floors, and
+latest-compatible locks move Ash from 3.38.1 to 3.39.0.

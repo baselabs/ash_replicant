@@ -119,7 +119,7 @@ maintainers read them as directed in `AGENTS.md`.
 
 The frozen host action contract is pinned by `test/ash_replicant/action_contract_freeze_test.exs`
 (the D8 table, asserted against live reflection) and the suppression/admission suites. Ash is a
-floor-pinned dependency (`>= 3.38.1 and < 4.0.0-0`); when bumping the lock, run the old-contract
+floor-pinned dependency (`>= 3.39.0 and < 4.0.0-0`); when bumping the lock, run the old-contract
 grep BEFORE trusting green
 tests — a behavior change inside Ash can silently invalidate a pinned fact while the pin still
 passes against the NEW behavior:

@@ -24,7 +24,7 @@ and the [decoder options](../operations/pipeline-admission.md).
 
 | Dependency | Range | Floor | Current lock | Reason |
 |---|---|---|---|---|
-| `ash` | `>= 3.38.1 and < 4.0.0-0` | 3.38.1 | 3.38.1 | Storage-cast input safety. The upper bound excludes Ash 4 prereleases. [EEF-CVE-2026-120299](https://osv.dev/vulnerability/EEF-CVE-2026-120299) |
+| `ash` | `>= 3.39.0 and < 4.0.0-0` | 3.39.0 | 3.39.0 | Runtime policy and atomic bulk action authorization fixes. The upper bound excludes Ash 4 prereleases. [EEF-CVE-2026-126333](https://osv.dev/vulnerability/EEF-CVE-2026-126333), [EEF-CVE-2026-135701](https://osv.dev/vulnerability/EEF-CVE-2026-135701), [EEF-CVE-2026-137159](https://osv.dev/vulnerability/EEF-CVE-2026-137159) |
 | `ash_postgres` | `~> 2.13` | 2.13.0 declared | 2.15.2 | Destination data layer. The reviewed lock uses AshSql 0.8.8. |
 | `spark` | `~> 2.7.0` | 2.7.6 effective | 2.7.9 | Ash raises the lower bound for the Spark resource DSL. |
 | `replicant` | `>= 4.0.0 and < 5.0.0-0` | 4.0.0 | 4.0.0 | Source decoders, replication origin filtering, and transport. |
@@ -44,7 +44,8 @@ The Ash floor also includes fixes for
 [related-resource reads (3.34.6)](https://osv.dev/vulnerability/EEF-CVE-2026-101028),
 [limited through relationships (3.37.1)](https://osv.dev/vulnerability/EEF-CVE-2026-114214),
 [attribute-multitenant upserts (3.37.2)](https://osv.dev/vulnerability/EEF-CVE-2026-96581),
-and [keyset cursor decoding (3.38.0)](https://osv.dev/vulnerability/EEF-CVE-2026-124283).
+[keyset cursor decoding (3.38.0)](https://osv.dev/vulnerability/EEF-CVE-2026-124283),
+and [storage-cast input safety (3.38.1)](https://osv.dev/vulnerability/EEF-CVE-2026-120299).
 
 See the [upgrade guide](../../how-to/upgrade.md) for steps required by an
 existing deployment.

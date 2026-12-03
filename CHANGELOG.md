@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Require Ash `>= 3.39.0 and < 4.0.0-0` for runtime policy and atomic bulk
+  action authorization fixes (EEF-CVE-2026-126333, EEF-CVE-2026-135701, and
+  EEF-CVE-2026-137159). Consumers locked below 3.39.0 must update Ash.
+  The current, exact-floors, and latest-compatible locks move to Ash 3.39.0.
+
 ## [5.0.0] - 2026-12-02
 
 ### Changed

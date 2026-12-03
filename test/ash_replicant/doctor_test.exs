@@ -18,7 +18,7 @@ defmodule AshReplicant.DoctorTest do
   alias AshReplicant.Doctor.{Check, Report}
   alias AshReplicant.{Error, SourceSet}
 
-  @compatible_versions %{replicant: "4.0.0", ash: "3.38.1", db_connection: "2.10.3"}
+  @compatible_versions %{replicant: "4.0.0", ash: "3.39.0", db_connection: "2.10.3"}
 
   defp pass(name), do: %Check{name: name, domain: :source, status: :pass, reason: :ok}
   defp warn(name), do: %Check{name: name, domain: :source, status: :warn, reason: :something}
@@ -501,9 +501,9 @@ defmodule AshReplicant.DoctorTest do
       assert check.detail == "replicant"
     end
 
-    test "an Ash release one patch below the security floor fails" do
-      # Ash 3.38.0 still carries EEF-CVE-2026-120299.
-      check = Doctor.check_dependency_requirements(%{@compatible_versions | ash: "3.38.0"})
+    test "an Ash release below the security floor fails" do
+      # Ash 3.38.1 is the last release affected by the three policy advisories.
+      check = Doctor.check_dependency_requirements(%{@compatible_versions | ash: "3.38.1"})
 
       assert check.status == :fail
       assert check.reason == :dependency_version_mismatch
