@@ -206,6 +206,7 @@ jobs:
     env:
       EXPECTED_PG_MAJOR: ${{ matrix.pg_major }}
       MIX_ENV: test
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
       ASH_REPLICANT_ASH_VERSION: ${{ matrix.ash_selector }}
       ASH_REPLICANT_REPLICANT_VERSION: ${{ matrix.replicant_selector }}
       ASH_REPLICANT_ONETIME_VERSION: ${{ matrix.onetime_selector }}
@@ -280,6 +281,7 @@ jobs:
     env:
       EXPECTED_PG_MAJOR: ${{ needs.gate.outputs.engine_major }}
       MIX_ENV: test
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
       # Throwaway fixture password, never an external service credential.
       ASH_REPLICANT_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test
       ASH_REPLICANT_PERFORMANCE: "1"
@@ -333,6 +335,7 @@ jobs:
       EXPECTED_PG_SOURCE_MAJOR: ${{ matrix.pg_major }}
       EXPECTED_PG_MAJOR: ${{ needs.gate.outputs.engine_major }}
       MIX_ENV: test
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
       # Job-level so ecto.create/migrate see the destination too.
       # Throwaway fixture password, never an external service credential.
       ASH_REPLICANT_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test
@@ -405,6 +408,7 @@ jobs:
     env:
       EXPECTED_PG_MAJOR: ${{ needs.gate.outputs.engine_major }}
       MIX_ENV: dev
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
       # Throwaway fixture password, never an external service credential.
       ASH_REPLICANT_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test
     steps:
@@ -445,6 +449,7 @@ jobs:
     timeout-minutes: 8
     env:
       MIX_ENV: dev
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

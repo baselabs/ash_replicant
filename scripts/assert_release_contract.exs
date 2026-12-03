@@ -360,20 +360,23 @@ defmodule AshReplicant.ReleaseContract do
     "compatibility" => %{
       "EXPECTED_PG_MAJOR" => "${{ matrix.pg_major }}",
       "MIX_ENV" => "test",
+      "MIX_OS_CONCURRENCY_LOCK" => "0",
       "ASH_REPLICANT_ASH_VERSION" => "${{ matrix.ash_selector }}",
       "ASH_REPLICANT_REPLICANT_VERSION" => "${{ matrix.replicant_selector }}",
       "ASH_REPLICANT_ONETIME_VERSION" => "${{ matrix.onetime_selector }}",
       "ASH_REPLICANT_TEST_URL" => "postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test"
     },
-    "release-artifact" => %{"MIX_ENV" => "dev"},
+    "release-artifact" => %{"MIX_ENV" => "dev", "MIX_OS_CONCURRENCY_LOCK" => "0"},
     "fresh-consumer" => %{
       "EXPECTED_PG_MAJOR" => "${{ needs.gate.outputs.engine_major }}",
       "MIX_ENV" => "dev",
+      "MIX_OS_CONCURRENCY_LOCK" => "0",
       "ASH_REPLICANT_TEST_URL" => "postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test"
     },
     "performance" => %{
       "EXPECTED_PG_MAJOR" => "${{ needs.gate.outputs.engine_major }}",
       "MIX_ENV" => "test",
+      "MIX_OS_CONCURRENCY_LOCK" => "0",
       "ASH_REPLICANT_TEST_URL" =>
         "postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test",
       "ASH_REPLICANT_PERFORMANCE" => "1"
@@ -382,6 +385,7 @@ defmodule AshReplicant.ReleaseContract do
       "EXPECTED_PG_SOURCE_MAJOR" => "${{ matrix.pg_major }}",
       "EXPECTED_PG_MAJOR" => "${{ needs.gate.outputs.engine_major }}",
       "MIX_ENV" => "test",
+      "MIX_OS_CONCURRENCY_LOCK" => "0",
       "ASH_REPLICANT_TEST_URL" =>
         "postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test",
       "ASH_REPLICANT_DECODER_SOURCE_URL" =>
@@ -1038,6 +1042,7 @@ defmodule AshReplicant.ReleaseContract do
         job["runs-on"] == "ubuntu-24.04" and job["timeout-minutes"] == 24 and
         job["env"] == %{
           "MIX_ENV" => "test",
+          "MIX_OS_CONCURRENCY_LOCK" => "0",
           "ASH_REPLICANT_TEST_URL" =>
             "postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test"
         },
@@ -1151,6 +1156,7 @@ defmodule AshReplicant.ReleaseContract do
     read_permissions = %{"contents" => "read", "actions" => "read"}
 
     common_job = %{
+      "env" => %{"MIX_OS_CONCURRENCY_LOCK" => "0"},
       "if" => @publish_owner_condition,
       "runs-on" => "ubuntu-24.04",
       "timeout-minutes" => 90
@@ -1896,6 +1902,11 @@ defmodule AshReplicant.ReleaseContract do
       |> Enum.chunk_every(length(compiled_steps), 1, :discard)
       |> Enum.count(&(&1 == compiled_steps)) == 1,
       "Quick must check the compiled release contract after building"
+    )
+
+    assert(
+      get_in(jobs, ["quick", "env", "MIX_OS_CONCURRENCY_LOCK"]) == "0",
+      "Quick must disable the Mix build lock at job scope"
     )
   end
 

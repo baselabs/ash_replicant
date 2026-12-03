@@ -1361,6 +1361,16 @@ defmodule AshReplicant.ReleaseContractSelfTest do
 
     mutate_job!(
       "compatibility",
+      "      MIX_OS_CONCURRENCY_LOCK: \"0\" # Remove when pinned Elixir includes the Mix build-lock fix.\n",
+      ""
+    )
+
+    assert_invalid!(:source, "CI release job environment is invalid")
+
+    prepare_fixture()
+
+    mutate_job!(
+      "compatibility",
       "      ASH_REPLICANT_ASH_VERSION: ${{ matrix.ash_selector }}\n",
       ""
     )

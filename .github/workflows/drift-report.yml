@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 24
     env:
       MIX_ENV: test
+      MIX_OS_CONCURRENCY_LOCK: "0" # Remove when pinned Elixir includes the Mix build-lock fix.
       # Throwaway fixture password, never an external service credential.
       ASH_REPLICANT_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/ash_replicant_test
 

@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Disable the Mix build lock at job scope in CI to prevent intermittent hangs
+  with the pinned Elixir version.
+
 ### Security
 
 - Require Ash `>= 3.39.0 and < 4.0.0-0` for runtime policy and atomic bulk
